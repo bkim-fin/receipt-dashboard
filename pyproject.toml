@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "receipt-calendar-matcher"
+version = "0.1.0"
+description = "Local-first receipt OCR to Apple Calendar matcher and Google Sheets appender."
+requires-python = ">=3.10"
+dependencies = [
+  "PyYAML>=6.0",
+  "google-api-python-client>=2.0",
+  "google-auth>=2.0",
+  "google-auth-oauthlib>=1.0",
+]
+
+[project.scripts]
+receipt-calendar-matcher = "receipt_calendar_matcher.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

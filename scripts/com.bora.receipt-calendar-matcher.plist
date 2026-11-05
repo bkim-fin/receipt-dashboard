@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.bora.receipt-calendar-matcher</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/YOUR_USER/.receipt-calendar-matcher/venv/bin/receipt-calendar-matcher</string>
+    <string>--config</string>
+    <string>/Users/YOUR_USER/Library/CloudStorage/GoogleDrive-receipts@example.com/내 드라이브/Business_Receipts/receipt-calendar-matcher/config.yaml</string>
+    <string>watch</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/YOUR_USER/Library/CloudStorage/GoogleDrive-receipts@example.com/내 드라이브/Business_Receipts/receipt-calendar-matcher</string>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>/Users/YOUR_USER/Library/CloudStorage/GoogleDrive-receipts@example.com/내 드라이브/Business_Receipts/receipt-calendar-matcher/.state/stdout.log</string>
+
+  <key>StandardErrorPath</key>
+  <string>/Users/YOUR_USER/Library/CloudStorage/GoogleDrive-receipts@example.com/내 드라이브/Business_Receipts/receipt-calendar-matcher/.state/stderr.log</string>
+</dict>
+</plist>

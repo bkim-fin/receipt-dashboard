@@ -1,0 +1,4 @@
+interface:
+  display_name: "Receipt Calendar Matcher"
+  short_description: "Run and maintain the local receipt-to-calendar matching project."
+  default_prompt: "Run receipt-calendar-matcher local processing and summarize the review results."

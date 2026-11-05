@@ -1,0 +1,79 @@
+receipt_drop_folder: "/Users/YOUR_USER/내 드라이브/Business_Receipts/Receipt_Drop"
+archive_root_folder: "/Users/YOUR_USER/내 드라이브/Business_Receipts"
+
+google_sheet:
+  spreadsheet_id: "REPLACE_WITH_SPREADSHEET_ID"
+  account_email: "receipts@example.com"
+  dashboard_tab: "Dashboard"
+  receipt_db_tab: "Receipt_DB"
+  review_queue_tab: "Review_Queue"
+  dext_ready_tab: "Dext_Ready"
+  rules_tab: "Rules"
+  processing_log_tab: "Processing_Log"
+  credentials_file: "credentials/google_oauth_client.json"
+  token_file: ".state/google_token.json"
+
+tax:
+  rate: 0.22
+
+matching:
+  same_day_score: 40
+  time_window_hours: 2
+  time_match_score: 30
+  keyword_score: 15
+  merchant_hint_score: 15
+  ready_threshold: 80
+  review_threshold: 50
+  excluded_event_keywords:
+    - "포커스 시간"
+    - "요가"
+    - "피아노"
+    - "piano"
+    - "biweekly broker call"
+    - "broker call"
+    - "broker report call"
+    - "leverageshares general call"
+    - "leverage shares general call"
+    - "leverageshares general meeting"
+    - "leverage shares apac weekly meeting"
+    - "virtual call"
+    - "microsoft teams"
+    - "teams"
+    - "zoom"
+    - "google meet"
+    - "webex"
+    - "webinar"
+    - "weekly call"
+    - "weekly meeting"
+    - "whitelabel call"
+    - "white label call"
+    - "모바이오"
+    - "페디큐어"
+    - "pedicure"
+    - "운동"
+    - "헬스"
+    - "필라테스"
+    - "pilates"
+    - "gym"
+    - "workout"
+    - "practice"
+  excluded_event_exact_titles:
+    - "PO"
+    - "PT"
+
+supported_extensions:
+  - ".jpg"
+  - ".jpeg"
+  - ".png"
+  - ".heic"
+  - ".pdf"
+  - ".txt"
+
+processing:
+  poll_interval_seconds: 10
+  stable_checks: 3
+  stable_interval_seconds: 2
+  move_processed_files: false
+  local_state_file: ".state/processed_files.json"
+  ocr_helper: "build/receipt_ocr"
+  calendar_helper: "build/calendar_events"
