@@ -15,3 +15,5 @@
 - Export a code-only snapshot, review the staged diff and privacy checks, then push and verify the remote commit. Do not copy the entire runtime folder.
 - Keep personal settings in ignored local configuration; preserve the public snapshot's environment-based account and path configuration.
 - Canonical code destination: https://github.com/bkim-fin/receipt-dashboard (public). Keep bkim-fin/receipt-calendar-matcher private as the historical archive.
+
+- Invoice copies must preserve every unrequested template element: recipient, issuer/contact details, bank/payment information, notes, footer, formatting and layout. Change only the requested invoice number, dates, service description and confirmed amount. Apply the same rule to local examples; identify examples by filename without adding banners or redacting document content unless explicitly requested. Actual documents and screenshots remain excluded from Git.
