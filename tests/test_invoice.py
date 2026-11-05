@@ -33,6 +33,7 @@ def invoice_context(context,monkeypatch):
     source=folder/'BK0067_monthly.docx';source.write_bytes(document())
     d.invoice.drive=folder.parent
     monkeypatch.setattr('receipt_calendar_matcher.invoice.today',lambda:date(2026,11,5))
+    monkeypatch.setattr(d.invoice,'open_word',lambda path:{'status':'requested','message':'test Word request'})
     d.auto.run_once()
     excel=d.root/'final.xlsx';write_workbook(excel,[SheetSpec('Final',['Currency','Total'],[['USD',123.45]])])
     return d,source,excel
@@ -163,3 +164,44 @@ def test_invoice_period_parser_handles_full_month_names_and_day_first_dates():
     assert periods('June.01.2026 - July.31.2026')==('2026-06-01','2026-07-31')
     assert periods('01.SEP.2025 - 28.FEB.2026')==('2025-09-01','2026-02-28')
     assert periods('01.06.2026 - 30.06.2026')==('2026-06-01','2026-06-30')
+
+
+def test_create_opens_word_only_after_recording_review_state(invoice_context,monkeypatch):
+    d,source,_=invoice_context;state=confirm(invoice_context);opened=[]
+    def launch(path):
+        assert path.is_file()
+        assert d.auto.delivery('2026-07')['invoice']['status']=='in_progress'
+        opened.append(str(path))
+        return {'status':'failed','message':'Word unavailable'}
+    monkeypatch.setattr(d.invoice,'open_word',launch)
+    result=d.invoice.create('2026-07','2026-11','monthly',state['revision'])
+    assert result['word_open']['status']=='failed' and opened==[result['path']]
+    path=Path(result['path']);path.write_bytes(path.read_bytes()+b'user edit')
+    before=path.read_bytes()
+    retry=d.invoice.open_generated('2026-07')
+    assert retry['path']==result['path'] and path.read_bytes()==before
+    assert len(list(path.parent.glob('*.docx')))==1
+    assert d.invoice.status('2026-07')['generated']['path']==result['path']
+
+
+def test_word_launch_failure_is_reported_without_raising(monkeypatch,tmp_path):
+    from types import SimpleNamespace
+    from receipt_calendar_matcher.invoice import InvoiceBuilder
+    calls=[]
+    def run(args,**kwargs):
+        calls.append(args);return SimpleNamespace(returncode=1)
+    monkeypatch.setattr('receipt_calendar_matcher.invoice.subprocess.run',run)
+    path=tmp_path/'example.docx'
+    assert InvoiceBuilder.open_word(path)['status']=='failed'
+    assert calls==[['/usr/bin/open','-a','Microsoft Word',str(path)]]
+    monkeypatch.setattr('receipt_calendar_matcher.invoice.subprocess.run',lambda *a,**kw:SimpleNamespace(returncode=0))
+    assert InvoiceBuilder.open_word(path)['status']=='requested'
+
+
+def test_reopen_rejects_missing_or_redirected_invoice(invoice_context):
+    d,*_=invoice_context
+    with pytest.raises(ValueError,match='없습니다'):d.invoice.open_generated('2026-07')
+    state=confirm(invoice_context)
+    result=d.invoice.create('2026-07','2026-11','monthly',state['revision'])
+    path=Path(result['path']);path.unlink();path.symlink_to('/etc/hosts')
+    with pytest.raises(ValueError,match='찾을 수'):d.invoice.open_generated('2026-07')

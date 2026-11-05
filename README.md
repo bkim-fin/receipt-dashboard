@@ -67,3 +67,5 @@ Obsidian 통합 테스트는 선택 의존성이 없으면 건너뜁니다. 설�
 `config.yaml`, `.env`, 인증 정보, `data/`, `archive/`, `inbox/`, `results/`, `pkm/`, `work/`, 실제 영수증·카드내역·Invoice는 제외됩니다. 기존 원본을 이동하거나 덮어쓰지 않으며 `.review.json`은 운영 데이터와 함께 보관합니다. 삭제된 Excel 행을 제외 판단으로 추정하지 않습니다.
 
 기존 `MIGRATION.md`, `WORKFLOW.md`, `skill-backup/`과 launchd 예제는 이전 CLI 참조 자료입니다. 현재 대시보드 시작은 위 절차를 따르며, legacy watch·Google Sheets 쓰기·launchd는 별도 승인 없이 활성화하지 않습니다.
+
+Invoice 작성 버튼은 새 파일을 저장한 뒤 Microsoft Word에서 열기를 요청합니다. 검토·수정이 끝나기 전까지 상태는 작성 중이며, Word 실행 실패 시 기존 파일을 다시 열 수 있습니다. 재열기는 파일을 생성하거나 덮어쓰지 않습니다.

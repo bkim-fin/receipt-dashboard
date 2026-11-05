@@ -13,6 +13,7 @@ function renderInvoiceBuilder(){
  const number=latest?String(latest.number).padStart(4,'0'):null;
  $('invoice-create-preview').innerHTML=latest?`<strong>BK${number}_${esc(kind)}.docx</strong><dl><dt>Invoice number</dt><dd>${number}</dd><dt>Invoice Date</dt><dd>${esc(state.today.slice(5,7)+'.'+state.today.slice(8)+'.'+state.today.slice(0,4))} · 오늘</dd><dt>표의 Date</dt><dd>${esc(invoicePeriod(month))}</dd><dt>Service(s) for</dt><dd>${kind==='monthly'?'Marketing &amp; Consulting service':'Reimbursement'}</dd><dt>금액</dt><dd>${final?esc(final.amount+' '+final.currency):'최종 금액 등록 필요'}</dd><dt>새 파일 저장 폴더 · 작성일 기준</dt><dd>invoice/${esc(state.today.slice(0,7))}</dd></dl>`:'';
  $('create-invoice').disabled=!state.can_create||invoiceBuildBusy||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month);
+ $('reopen-invoice').hidden=!state.generated;$('reopen-invoice').disabled=invoiceBuildBusy;
  $('register-final').disabled=invoiceBuildBusy;
 }
 async function refreshInvoiceBuilder(){
@@ -42,7 +43,12 @@ $('final-dext-form').addEventListener('submit',async e=>{
 $('create-invoice').addEventListener('click',async()=>{
  const state=invoiceBuilderState;if(!state?.can_create)return;const month=data.month;
  invoiceBuildBusy=true;renderInvoiceBuilder();
- try{const result=await api('/api/invoice-create',{month,service_month:$('invoice-service-month').value,kind:$('invoice-kind').value,revision:state.revision});$('invoice-create-status').textContent=`새 Word를 저장했습니다: ${result.path} · 내용을 확인한 뒤 아래에서 작성 완료로 기록하세요.`;await loadMonth(false);await refreshInvoiceBuilder();}
+ try{const result=await api('/api/invoice-create',{month,service_month:$('invoice-service-month').value,kind:$('invoice-kind').value,revision:state.revision});$('invoice-create-status').textContent=`저장 위치: ${result.path} · ${result.word_open.message}`;await loadMonth(false);await refreshInvoiceBuilder();}
  catch(e){$('invoice-create-status').textContent=e.message;await refreshInvoiceBuilder();}
  finally{invoiceBuildBusy=false;renderInvoiceBuilder();}
+});
+
+$('reopen-invoice').addEventListener('click',async()=>{
+ try{const result=await api('/api/invoice-generated-open',{month:data.month});$('invoice-create-status').textContent=`${result.word_open.message} · ${result.path}`;}
+ catch(error){$('invoice-create-status').textContent=error.message;}
 });

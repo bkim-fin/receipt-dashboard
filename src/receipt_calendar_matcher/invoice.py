@@ -137,7 +137,7 @@ class InvoiceBuilder:
         saved=json.loads(path.read_text()) if path.exists() else {}
         final=saved.get('final_dext')
         history=self.history.check(service_month,kind)
-        return {'latest':latest,'error':error,'today':today().isoformat(),'final_dext':final,'history':history,
+        return {'latest':latest,'error':error,'today':today().isoformat(),'final_dext':final,'history':history,'generated':saved.get('invoice',{}).get('generated'),
                 'can_create':bool(latest and final and state['dext_complete'] and not history['blocked']),
                 'revision':hash_json([latest,state['revision'],today().isoformat(),history['signature']]),'delivery_revision':state['revision']}
 
@@ -176,6 +176,31 @@ class InvoiceBuilder:
         subprocess.run(['/usr/bin/open',latest['folder']],check=True,timeout=10)
         subprocess.run(['/usr/bin/open',latest['source']],check=True,timeout=10)
         return latest
+
+    @staticmethod
+    def open_word(path):
+        # Opening is separate from saving: failure must never recreate an invoice.
+        try:
+            result=subprocess.run(['/usr/bin/open','-a','Microsoft Word',str(path)],capture_output=True,text=True,timeout=15)
+            if result.returncode == 0:
+                return {'status':'requested','message':'Word에 파일 열기를 요청했습니다. 내용을 검토·수정한 뒤 작성 완료로 표시하세요.'}
+        except (OSError,subprocess.TimeoutExpired):
+            pass
+        return {'status':'failed','message':'파일은 저장됐지만 Word를 열지 못했습니다. Microsoft Word 설치 상태를 확인하고 저장된 Word 다시 열기를 누르세요.'}
+
+    def open_generated(self,month):
+        validate_month(month)
+        ledger=self.dashboard.auto.milestones/f'{month}.json'
+        saved=json.loads(ledger.read_text()) if ledger.exists() else {}
+        record=saved.get('invoice',{}).get('generated')
+        if not record:raise ValueError('이달에 작성한 Invoice가 없습니다.')
+        output_month=record.get('output_month');validate_month(output_month)
+        filename=record.get('filename','')
+        if not NAME.fullmatch(filename):raise ValueError('저장된 Invoice 파일명이 올바르지 않습니다.')
+        folder=self.drive/output_month;path=folder/filename
+        if folder.is_symlink() or path.is_symlink() or not path.is_file():raise ValueError('저장된 Invoice 파일을 찾을 수 없습니다.')
+        # User edits in Word are allowed; never regenerate or overwrite this file.
+        return {'path':str(path),'word_open':self.open_word(path)}
 
     def create(self,month,service_month,kind,revision):
         validate_month(month);validate_month(service_month)
@@ -216,4 +241,4 @@ class InvoiceBuilder:
                 saved['invoice']={'status':'in_progress','reference':str(destination),'material':auto.delivery(month)['material'],'at':record['at'],'generated':record}
                 saved['events'].append({'action':'invoice_created','at':record['at'],'filename':filename,'sha256':record['sha256']})
                 atomic_json(path,saved)
-                return record
+        return {**record,'word_open':self.open_word(destination)}

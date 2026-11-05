@@ -431,6 +431,7 @@ def make_server(dashboard, port):
                 if self.path == "/api/calendar-refresh": return self.json(dashboard.calendar_view.refresh(data.get('month')),202)
                 if self.path == "/api/delivery": return self.json(dashboard.auto.save_delivery(data.get('month'),data.get('action'),data.get('revision'),data.get('invoice_status'),data.get('reference','')))
                 if self.path == '/api/final-dext': return self.json(dashboard.invoice.register_final(data.get('month'),data.get('filename'),data.get('payload'),data.get('amount'),data.get('currency'),data.get('revision')))
+                if self.path == '/api/invoice-generated-open': return self.json(dashboard.invoice.open_generated(data.get('month')))
                 if self.path == '/api/invoice-open': return self.json(dashboard.invoice.open_latest())
                 if self.path == '/api/invoice-existing-open': return self.json(dashboard.invoice.history.open_existing(data.get('service_month'),data.get('kind'),data.get('id')))
                 if self.path == '/api/invoice-create': return self.json(dashboard.invoice.create(data.get('month'),data.get('service_month'),data.get('kind'),data.get('revision')))
