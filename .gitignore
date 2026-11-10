@@ -37,3 +37,9 @@ change_backups/
 *.log
 *.pem
 *.key
+
+# Local Mac application bundles contain machine-specific runtime paths.
+*.app/
+*.zip
+*.icns
+Runtime.plist
