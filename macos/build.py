@@ -22,7 +22,7 @@ def runtime_settings(project, python):
     if not python.is_file() or not os.access(python, os.X_OK):
         raise ValueError('Python runtime is not executable.')
     return {'ProjectRoot': str(project), 'PythonPath': str(python),
-            'RootID': hashlib.sha256(json.dumps(str(project), sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+            'RootID': hashlib.sha256(json.dumps(unicodedata.normalize('NFC', str(project)), sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
             'RootIDDecomposed': hashlib.sha256(json.dumps(unicodedata.normalize('NFD', str(project)), sort_keys=True, ensure_ascii=False).encode()).hexdigest()}
 
 

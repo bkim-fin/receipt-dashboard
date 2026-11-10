@@ -9,12 +9,14 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
-def test_runtime_identity_matches_dashboard_and_preserves_venv_path(tmp_path):
-    root = tmp_path/'영수증 프로젝트'; root.mkdir(); (root/'config.yaml').write_text('{}')
+@pytest.mark.parametrize("form", ["NFC", "NFD"])
+def test_runtime_identity_matches_dashboard_and_preserves_venv_path(tmp_path, form):
+    root = tmp_path/unicodedata.normalize(form, '영수증 프로젝트'); root.mkdir(); (root/'config.yaml').write_text('{}')
     binary = tmp_path/'system-python'; binary.write_text(''); binary.chmod(0o700)
     venv = tmp_path/'venv/bin'; venv.mkdir(parents=True); python = venv/'python'; python.symlink_to(binary)
     settings = module.runtime_settings(root, python)
-    assert settings['RootID'] == hash_json(str(root.resolve()))
+    assert settings['RootID'] == hash_json(unicodedata.normalize('NFC', str(root.resolve())))
+    assert hash_json(str(root.resolve())) in (settings['RootID'], settings['RootIDDecomposed'])
     assert settings['PythonPath'] == str(python)
     assert settings['RootIDDecomposed'] == hash_json(unicodedata.normalize('NFD', str(root.resolve())))
 
