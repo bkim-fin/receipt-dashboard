@@ -35,6 +35,20 @@ block+='## 관찰된 수정 패턴\n\n'
 block+='\n'.join(f'- {safe(p["label"])}: 서로 다른 영수증 {p["receipts"]}개. 개선 제안: {safe(p["proposal"])}.' for p in patterns) if patterns else '아직 날짜 수정 사례가 없습니다. 연결 설정만 완료한 상태입니다.'
 block+='\n\n## 최근 사용자 수정\n\n| 시각 | 영수증 ID | 이전 날짜 | 수정 날짜 | 사용자가 선택한 이유 | 메모 |\n|---|---|---|---|---|---|\n'
 for e in events[-30:][::-1]:block+='| '+' | '.join(safe(v) for v in [e['at'],e['id'],e.get('before'),e.get('value'),e.get('reason','other'),e.get('note','')])+' |\n'
+dext=snapshot.get('dext',{})
+if dext:
+    block+='\n\n## Aside · Dext 수정 데이터베이스\n\n'
+    block+='원본은 읽기 전용이며, 기존 판단과 수동 수정이 우선합니다. Aside가 저장한 지원 형식의 기록만 수집합니다. 기록이 없는 이유와 수정 주체는 미확인으로 남깁니다. 목록에 없다는 사실만으로 제외를 결정하지 않습니다.\n\n'
+    block+='```mermaid\nflowchart LR\n A[Aside Dext 작업 기록] --> B[원문 해시 보존]\n B --> C[수정 전후 이력 DB]\n C --> D[이유 확인 및 사용자 규칙 확정]\n D --> E[다음 정산 초안]\n E --> F[기존 수정과 충돌 확인]\n F --> G[사용자 검토]\n C --> H[Obsidian PKM]\n```\n\n'
+    block+=f'수정 사건 {len(dext["events"])}건 · 확정 규칙 {len(dext["rules"])}개 · 규칙 평가 기록 {len(dext["applications"])}건.\n\n'
+    block+='### 최근 수정 전후\n\n| 시각 | 거래처 / 항목 | 필드 | 이전 | 이후 | 이유 | 근거 |\n|---|---|---|---|---|---|---|\n'
+    for e in dext['events'][-100:][::-1]:
+        block+='| '+' | '.join(safe(v) for v in [e['at'],e.get('merchant') or e['item'],e['field'],e['before'] if e['before'] is not None else '미확인',e['after'] if e['after'] is not None else '미확인',e.get('annotation',{}).get('reason') or e['reason'],e['kind']+' / '+e['actor']])+' |\n'
+    block+='\n### 사용자 확정 규칙\n\n'
+    for r in dext['rules']:
+        block+=f'- {safe(r["match"]["Merchant"])} / {safe(r["match"]["Currency"])}: {safe(r["field"])} → {safe(r["value"])}. {r["from_month"]}부터, '+('활성' if r['active'] else '중지')+f'. 이유: {safe(r["reason"])}. ID: {r["id"]}.\n'
+    block+='\n전체 이력: text/data/dext_learning.sqlite3. 보존 원문과 스냅샷: text/pkm/dext. 사용자 확정은 미래 초안에만 적용되며, Dext 제출이나 과거 판단 변경을 의미하지 않습니다.\n'
+
 block+='\n전체 사건은 연결된 불변 원문 JSON과 text/pkm/events에 보존됩니다. 자동 날짜 보정이나 청구 판단 규칙으로 승격하지 않습니다.\n<!-- receipt-learning:end -->'
 
 if old:

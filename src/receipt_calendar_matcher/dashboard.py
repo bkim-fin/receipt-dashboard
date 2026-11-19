@@ -88,6 +88,8 @@ class Dashboard:
         from .receipt_learning import ReceiptLearning
         from .calendar_view import CalendarView
         self.review = ReceiptReview(self)
+        from .dext_learning import DextLearning
+        self.dext_learning = DextLearning(self)
         self.learning = ReceiptLearning(self)
         self.calendar_view = CalendarView(self)
         from .auto_workflow import AutoWorkflow
@@ -213,7 +215,23 @@ class Dashboard:
         result['progress'] = self.progress(month, result, exported, overrides)
         result['automatic'] = self.auto.get(month)
         result['delivery'] = self.auto.delivery(month)
+        result['dext_audits'] = self.dext_audits()
         return result
+
+    def dext_audits(self):
+        """Read dated external confirmations without changing ledgers or delivery state."""
+        records = []
+        for source in sorted((self.root / 'data').glob('dext-reconciliation-*.json'), reverse=True):
+            try:
+                record = json.loads(source.read_text(encoding='utf-8'))
+                if not isinstance(record, dict) or record.get('version') != 1:
+                    raise ValueError('Unsupported reconciliation record')
+                if not valid_date(record.get('evidence_date')):
+                    raise ValueError('Missing evidence date')
+                records.append(record)
+            except (OSError, ValueError, TypeError):
+                records.append({'error': 'Dext 확인 기록을 읽지 못했습니다. 기존 원본과 판단은 변경하지 않았습니다.'})
+        return records
 
     def progress(self, month, data, exported, overrides):
         receipts=data['receipts']; total=len(receipts)
@@ -385,6 +403,7 @@ def make_server(dashboard, port):
                 if url.path == "/api/scan": return self.json(dashboard.scan_state)
                 if url.path == "/api/receipt": return self.json(dashboard.review.detail(parse_qs(url.query).get('id',[''])[0],parse_qs(url.query).get('month',[''])[0]))
                 if url.path == "/api/reconcile": return self.json(dashboard.review.result(parse_qs(url.query).get('month',[''])[0]))
+                if url.path == "/api/dext-learning": return self.json(dashboard.dext_learning.status())
                 if url.path == "/api/learning": return self.json(dashboard.learning.status())
                 if url.path == "/api/calendar": return self.json(dashboard.calendar_view.get(parse_qs(url.query).get('month',[''])[0]))
                 if url.path == "/api/auto-drafts": return self.json(dashboard.auto.get(parse_qs(url.query).get('month',[''])[0]))
@@ -402,7 +421,7 @@ def make_server(dashboard, port):
                     mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
                     inline = mime.startswith("image/") or mime in {"application/pdf", "text/plain"}
                     return self.send(path.read_bytes(), mime, extra={"Content-Disposition": ("inline" if inline else "attachment") + "; filename*=UTF-8''" + quote(name)})
-                name = {"/": "index.html", "/app.js": "app.js", "/workflow.js":"workflow.js", "/calendar.js":"calendar.js", "/automatic.js":"automatic.js", "/invoice.js":"invoice.js", "/style.css": "style.css"}.get(url.path)
+                name = {"/": "index.html", "/app.js": "app.js", "/workflow.js":"workflow.js", "/calendar.js":"calendar.js", "/automatic.js":"automatic.js", "/invoice.js":"invoice.js", "/dext-learning.js":"dext-learning.js", "/style.css": "style.css"}.get(url.path)
                 if name: return self.send((static / name).read_bytes(), mimetypes.guess_type(name)[0] + "; charset=utf-8")
                 return self.json({"error": "페이지를 찾을 수 없습니다."}, 404)
             except Conflict as error: self.json({"error": str(error)}, 409)
@@ -425,6 +444,18 @@ def make_server(dashboard, port):
                 if self.path == "/api/scan": return self.json(dashboard.start_scan(), 202)
                 if self.path == "/api/receipt-date": return self.json(dashboard.review.save_date(data.get('id'),data.get('month'),data.get('date'),data.get('reason'),data.get('note',''),data.get('revision')))
                 if self.path == "/api/reconcile": return self.json(dashboard.review.start(data.get('month')),202)
+                if self.path == "/api/dext-learning-scan":
+                    dashboard.dext_learning.scan(); dashboard.learning.schedule()
+                    return self.json(dashboard.dext_learning.status())
+                if self.path == "/api/dext-learning-annotate":
+                    dashboard.dext_learning.annotate(data.get('event_id'),data.get('reason'))
+                    dashboard.learning.schedule(); return self.json({'saved':True})
+                if self.path == "/api/dext-rule-confirm":
+                    result=dashboard.dext_learning.confirm_rule(data)
+                    dashboard.learning.schedule(); return self.json(result)
+                if self.path == "/api/dext-rule-disable":
+                    dashboard.dext_learning.disable_rule(data.get('id'),data.get('reason'))
+                    dashboard.learning.schedule(); return self.json({'saved':True})
                 if self.path == "/api/learning-sync":
                     dashboard.learning.schedule()
                     return self.json({'scheduled':True},202)
@@ -481,13 +512,16 @@ def main():
         process.terminate()
         raise SystemExit("서버가 준비되지 않았습니다.")
     service = Dashboard(root)
+    try: service.dext_learning.scan()
+    except Exception: pass  # Persisted scan failure remains visible; dashboard still opens.
     service.learning.schedule()
     service.auto.start()
     def retry_learning():
         while True:
             threading.Event().wait(60)
             try:
-                if service.learning.status().get('status') == 'pending': service.learning.schedule()
+                changed=service.dext_learning.scan()
+                if changed or service.learning.status().get('status') == 'pending': service.learning.schedule()
             except Exception:
                 pass
     threading.Thread(target=retry_learning, daemon=True).start()

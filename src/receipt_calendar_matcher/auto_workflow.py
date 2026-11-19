@@ -96,9 +96,12 @@ class AutoWorkflow:
             if decision in {'Personal','Duplicate'} and not error:
                 bucket='complete';reason='기존 제외 판단 유지 · 청구 대상 아님'
             if decision=='Hold':bucket='review';reason='사용자가 보류한 항목'
-            items.append({'id':rid,'kind':'receipt','name':asset['original_name'],'bucket':bucket,'reason':reason,
+            item={'id':rid,'kind':'receipt','name':asset['original_name'],'bucket':bucket,'reason':reason,
                 'fields':values,'sources':sources,'card_id':card['id'] if card else None,'saved_card_fields':card_saved,
-                'candidate_cards':[r['id'] for r in related],'owner_month':owner,'missing_fields':missing})
+                'candidate_cards':[r['id'] for r in related],'owner_month':owner,'missing_fields':missing}
+            protected=set(baseline)|set(overrides)|set(card_saved)
+            self.dashboard.dext_learning.apply(month,item,protected)
+            items.append(item)
         for card in rows:
             if card['candidates']:continue
             saved=saved_record(state,card['id'])
@@ -108,10 +111,12 @@ class AutoWorkflow:
             reason='연결된 영수증 필요' if bucket=='missing' else '업무·개인 여부 또는 영수증 연결 확인'
             if fields['Decision'] in {'Personal','Duplicate'}:bucket='complete';reason='기존 제외 판단 유지 · 청구 대상 아님'
             if fields['Decision']=='Hold':bucket='review';reason='사용자가 보류한 항목'
-            items.append({'id':card['id'],'kind':'card','name':card['Card Merchant'],'bucket':bucket,'reason':reason,
-                'fields':fields,'sources':{k:'기존 판단·수정' if k in saved else '카드내역' for k in fields},'candidate_cards':[]})
+            item={'id':card['id'],'kind':'card','name':card['Card Merchant'],'bucket':bucket,'reason':reason,
+                'fields':fields,'sources':{k:'기존 판단·수정' if k in saved else '카드내역' for k in fields},'candidate_cards':[]}
+            self.dashboard.dext_learning.apply(month,item,set(saved))
+            items.append(item)
         counts={key:sum(i['bucket']==key for i in items) for key in LABELS}
-        return {'version':1,'month':month,'at':now(),'fingerprint':report['fingerprint'],'items':items,'counts':counts,
+        return {'version':1,'month':month,'at':now(),'fingerprint':report['fingerprint'],'rules_revision':self.dashboard.dext_learning.revision(),'items':items,'counts':counts,
                 'total':len(items),'basis':'영수증 파일과 후보 연결이 없는 카드 거래를 각각 1항목으로 집계. 자동 작성 완료는 기본값 작성이며 청구 승인·Dext 업로드 완료가 아닙니다.'}
 
     def run_once(self,force=False):
@@ -122,11 +127,12 @@ class AutoWorkflow:
             with (self.folder/'worker.lock').open('a') as lock:
                 try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
                 except BlockingIOError:return False
-                key=review.fingerprint()
-                if not force and key==self.last_key:return False
-                if not force and key==getattr(self,'attempt_key',None) and time.monotonic()-self.last_attempt<60:return False
+                key=review.fingerprint();rules_revision=self.dashboard.dext_learning.revision()
+                cache_key=hash_json([key,rules_revision])
+                if not force and cache_key==self.last_key:return False
+                if not force and cache_key==getattr(self,'attempt_key',None) and time.monotonic()-self.last_attempt<60:return False
                 if not review.job_lock.acquire(False):return False
-                self.attempt_key=key;self.last_attempt=time.monotonic()
+                self.attempt_key=cache_key;self.last_attempt=time.monotonic()
                 try:
                     with review.edit_lock:review.ingest_saved_workbooks()
                     key=review.fingerprint()
@@ -148,10 +154,10 @@ class AutoWorkflow:
                         review.job={'status':'running','month':month,'processed':0,'total':0,'automatic':True}
                         report=review.reconcile(month);draft=self.build(month,report)
                         with review.edit_lock:
-                            if review.fingerprint()!=key:raise Conflict('작성 중 자료나 수정값이 바뀌었습니다. 다음 확인 때 다시 작성합니다.')
+                            if review.fingerprint()!=key or self.dashboard.dext_learning.revision()!=rules_revision:raise Conflict('작성 중 자료나 수정값이 바뀌었습니다. 다음 확인 때 다시 작성합니다.')
                             atomic_json(self.folder/f'{month}.json',draft)
                         review.job.update(status='complete',at=report['at'])
-                    self.last_key=key;self.job={'status':'complete','at':now()}
+                    self.last_key=hash_json([key,rules_revision]);self.dashboard.learning.schedule();self.job={'status':'complete','at':now()}
                     return True
                 except Exception as exc:
                     self.job={'status':'failed','error':str(exc),'at':now()}
@@ -175,14 +181,14 @@ class AutoWorkflow:
     def get(self,month):
         validate_month(month);path=self.folder/f'{month}.json'
         draft=json.loads(path.read_text()) if path.exists() else None
-        if draft:draft['stale']=draft['fingerprint']!=self.dashboard.review.fingerprint()
+        if draft:draft['stale']=draft['fingerprint']!=self.dashboard.review.fingerprint() or draft.get('rules_revision')!=self.dashboard.dext_learning.revision()
         return {'job':dict(self.job),'data':draft}
 
     def csv(self,month):
         draft=self.get(month)['data']
         if not draft or draft['stale']:raise Conflict('최신 자동 작성을 기다려 주세요.')
         output=io.StringIO();writer=csv.writer(output)
-        keys=['Date','Merchant','Class','Description','Currency','Net','Total','Tax','Decision','Uploaded','Note']
+        keys=['Date','Merchant','Category','Class','Description','Currency','Net','Total','Tax','Decision','Uploaded','Note']
         writer.writerow(['상태','Record ID','자료',*keys,'연결 카드의 기존 값','확인할 내용'])
         for item in draft['items']:
             values=[LABELS[item['bucket']],item['id'],item['name'],*[item['fields'].get(k,'') for k in keys],json.dumps(item.get('saved_card_fields',{}),ensure_ascii=False),item['reason']]

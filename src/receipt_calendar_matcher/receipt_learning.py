@@ -58,14 +58,15 @@ class ReceiptLearning:
                 except FileExistsError:
                     if json.loads(path.read_text())!=event:raise ValueError('PKM evidence collision')
                 finally:temporary.unlink()
-        snapshot={'version':1,'purpose':'영수증 날짜 수정 패턴; 자동 규칙 반영 없음',
+        dext=self.dashboard.dext_learning.project()
+        snapshot={'dext':dext,'version':2,'purpose':'영수증 날짜 및 Dext 수정 이력; 사용자 확정 규칙만 미래 정산 초안에 반영',
                   'authorization':json.loads((self.folder/'authorization.json').read_text()) if (self.folder/'authorization.json').exists() else None,
                   'events':events,'patterns':pattern_summary(events)}
         atomic_json(self.folder/'learning.json',snapshot)
         lines=['# 영수증 날짜 수정 PKM','',f'수정 {len(events)}회 · 서로 다른 영수증 {len({e["id"] for e in events})}개','',
                '사용자가 저장한 날짜 수정이 근거입니다. 반복 패턴은 개선 제안이며 다른 영수증에 자동 적용하지 않습니다.','']
         for item in snapshot['patterns']:lines.append(f'- {item["label"]}: 영수증 {item["receipts"]}개 — {item["proposal"]}')
-        lines += ['', '사건별 원문: events/ · 기계 판독용: learning.json · Obsidian 상태: sync-status.json']
+        lines += ['', f'Dext 수정 {len(dext["events"])}건 · 확정 규칙 {len(dext["rules"])}개 · 별도 DB: data/dext_learning.sqlite3', 'Aside가 저장한 구조화된 작업 파일을 읽습니다. 기록이 없는 변경/이유는 추정하지 않습니다. 기존 수정값과 판단은 규칙보다 우선합니다.', '', '사건별 원문: events/ · 기계 판독용: learning.json · Obsidian 상태: sync-status.json']
         (self.folder/'README.md').write_text('\n'.join(lines)+'\n')
         return snapshot
 
