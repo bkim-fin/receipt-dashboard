@@ -312,9 +312,5 @@ class Collection:
         return data
 
     def backup(self):
-        folder = self.data / "backups"; folder.mkdir(exist_ok=True)
-        target = folder / ("collection-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + ".sqlite3")
-        dest = sqlite3.connect(target)
-        try: self.db.backup(dest)
-        finally: dest.close()
-        return target
+        from .collection_backup import backup
+        return backup(self)
