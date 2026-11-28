@@ -43,3 +43,5 @@ change_backups/
 *.zip
 *.icns
 Runtime.plist
+
+tax_handoff/

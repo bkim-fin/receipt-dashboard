@@ -207,6 +207,8 @@ class AutoWorkflow:
         invoice=saved.get('invoice',{'status':'not_started','reference':''})
         sent_path=self.root/'data/invoices/sent-confirmations.json'
         prior_sent=json.loads(sent_path.read_text()).get(month) if sent_path.exists() else None
+        closeout_path=self.root/'data/settlements'/f'{month}.json'
+        if closeout_path.exists():prior_sent=json.loads(closeout_path.read_text()).get('sent') or prior_sent
         return {'dext_complete':done,'dext_recorded':bool(saved.get('dext',{}).get('complete')),
                 'prior_invoice_sent':prior_sent,
                 'can_confirm':ready,'invoice':invoice,'invoice_current':done and invoice.get('material')==material,

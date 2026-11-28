@@ -104,9 +104,11 @@ class InvoiceHistory:
         confirmation_path=self.builder.store/'sent-confirmations.json'
         confirmations=json.loads(confirmation_path.read_text()) if confirmation_path.exists() else {}
         sent=confirmations.get(month)
+        closeout=self.builder.root/'data/settlements'/f'{month}.json'
+        if closeout.exists():sent=json.loads(closeout.read_text()).get('sent') or sent
         return {'month':month,'kind':kind,'matches':matches,'uncertain':uncertain,'errors':history['errors'],
                 'sent_confirmation':sent,'blocked':bool(matches or uncertain or history['errors'] or sent),
-                'signature':hash_json([history['signature'],confirmations]),
+                'signature':hash_json([history['signature'],confirmations,sent]),
                 'basis':'발행 폴더가 아니라 문서 안의 청구 기간 겹침을 확인합니다. Word/PDF 존재만으로 발송을 확정하지 않습니다.'}
 
     def open_existing(self,month,kind,record_id):

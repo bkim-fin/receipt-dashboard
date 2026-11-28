@@ -98,14 +98,17 @@ class Collection:
         sha = digest(payload)
         suffix = Path(filename).suffix.lower()
         if not re.fullmatch(r"\.[a-z0-9]{1,8}", suffix): suffix = ".bin"
-        saved = self.root / "archive" / sha[:2] / (sha + suffix)
+        existing = self.db.execute('SELECT archive_path FROM assets WHERE sha256=?',(sha,)).fetchone()
+        saved = self.root / existing['archive_path'] if existing else self.root / "archive" / sha[:2] / (sha + suffix)
+        if saved.is_symlink(): raise ValueError('Archive symlink is not allowed')
         saved.parent.mkdir(parents=True, exist_ok=True)
-        if not saved.resolve().is_relative_to(self.root / "archive"):
+        if not any(saved.resolve().is_relative_to(self.root / folder) for folder in ("archive", "tax_handoff")):
             raise ValueError("Archive path escaped working folder")
         if saved.exists():
             if digest(saved.read_bytes()) != sha:
                 raise ValueError("Archive hash mismatch; original copy must not be overwritten")
         else:
+            if existing and Path(existing['archive_path']).parts[0]=='tax_handoff': raise ValueError('Final handoff receipt is missing; do not silently recreate it')
             temp = saved.with_name(saved.name + "." + uuid.uuid4().hex + ".tmp")
             with temp.open("xb") as handle:
                 handle.write(payload); handle.flush(); os.fsync(handle.fileno())

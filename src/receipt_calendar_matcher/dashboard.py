@@ -96,6 +96,8 @@ class Dashboard:
         self.auto = AutoWorkflow(self)
         from .invoice import InvoiceBuilder
         self.invoice = InvoiceBuilder(self)
+        from .settlement import Settlement
+        self.settlement = Settlement(self)
 
     @contextmanager
     def connect(self, write=False):
@@ -162,7 +164,7 @@ class Dashboard:
             duplicate = len(origins) > 1
             mismatch = bool(day and day[:7] != month)
             path = (self.root / asset["archive_path"]).resolve()
-            available = path.is_relative_to(self.root / "archive") and path.is_file()
+            available = any(path.is_relative_to(self.root / folder) for folder in ("archive", "tax_handoff")) and path.is_file()
             receipts.append({"id": sha, "name": asset["original_name"], "kind": kind, "bytes": asset["byte_size"],
                 "received_at": asset["first_seen"], "date": day, "date_basis": basis, "receipt_date": receipt_date,
                 "capture_date_hint": capture_hint, "folder_month": month, "duplicate": duplicate,
@@ -276,6 +278,14 @@ class Dashboard:
             'note':'Dext 완료를 확인한 뒤 Invoice 작성 상태를 기록합니다.','target':'invoice-section'})
         if delivery.get('prior_invoice_sent'):
             stages[-1].update(state='기존 발송 기록',detail='사용자가 발송 기록 확인',note='기존 Invoice 확인 후 중복 신규 작성을 차단합니다.')
+        settlement=self.settlement.read(month)
+        package=self.settlement.package(settlement['current']) if settlement.get('current') else None
+        stale=bool(package and self.settlement.status(month,package['months'])['stale'])
+        cleaned=bool(package and not stale and package['cleanup']['status']=='complete')
+        stages.append({'title':'정산 완료','state':'자료 변경 · 재확인' if stale else '정리 완료' if cleaned else '전달 폴더 작성됨' if package else '폴더 작성 대기' if settlement.get('sent') else '발송 확인 대기',
+            'detail':f'{len(package["rows"])}개 영수증 · 파일 대조표' if package else '발송 확인 → 세무용 폴더 → 검증 → 정리',
+            'note':'검증한 사본을 보존하고 정리 버튼에서 선택한 중복 원본만 휴지통으로 이동합니다.','target':'settlement-section'})
+        if settlement.get('sent'):current='정산 완료'
         return {'current':current,'stages':stages,'total':total,'registered':registered,'needs_review':needs_review,'reviewed':len(reviewed),'uploaded':len(uploaded),
                 'registration_percent':round(registered/total*100,1) if total else None,
                 'review_percent':round(len(reviewed)/total*100,1) if total else None,
@@ -320,7 +330,7 @@ class Dashboard:
             row = con.execute("SELECT archive_path,original_name,kind FROM assets WHERE sha256=?", (sha,)).fetchone()
         if row is None or row["kind"] != "receipt": raise FileNotFoundError("자료를 찾을 수 없습니다.")
         path = (self.root / row["archive_path"]).resolve()
-        if not path.is_relative_to(self.root / "archive") or not path.is_file(): raise FileNotFoundError("보관 파일을 찾을 수 없습니다.")
+        if not any(path.is_relative_to(self.root / folder) for folder in ("archive", "tax_handoff")) or not path.is_file(): raise FileNotFoundError("보관 파일을 찾을 수 없습니다.")
         if hashlib.sha256(path.read_bytes()).hexdigest() != sha: raise Conflict("보관 파일의 내용이 달라졌습니다. 원본 확인이 필요합니다.")
         return path, row["original_name"]
 
@@ -398,6 +408,14 @@ def make_server(dashboard, port):
             url = urlparse(self.path)
             try:
                 if url.path == "/api/health": return self.json({"app": "receipt-dashboard", "root_id": hash_json(str(dashboard.root)), "pid": os.getpid()})
+                if url.path == "/api/settlement":
+                    query=parse_qs(url.query);month=query.get('month',[''])[0]
+                    months=query.get('months',[month])[0].split(',')
+                    return self.json(dashboard.settlement.status(month,months))
+                handoff=re.fullmatch(r"/handoff/([a-f0-9]{32})/(\d+)",url.path)
+                if handoff:
+                    path=dashboard.settlement.file(*handoff.groups())
+                    return self.send(path.read_bytes(),mimetypes.guess_type(path.name)[0] or 'application/octet-stream',extra={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(path.name)})
                 if url.path == "/api/bootstrap": return self.json(dashboard.months())
                 if url.path == "/api/month": return self.json(dashboard.month(parse_qs(url.query).get("month", [""])[0]))
                 if url.path == "/api/scan": return self.json(dashboard.scan_state)
@@ -421,7 +439,7 @@ def make_server(dashboard, port):
                     mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
                     inline = mime.startswith("image/") or mime in {"application/pdf", "text/plain"}
                     return self.send(path.read_bytes(), mime, extra={"Content-Disposition": ("inline" if inline else "attachment") + "; filename*=UTF-8''" + quote(name)})
-                name = {"/": "index.html", "/app.js": "app.js", "/workflow.js":"workflow.js", "/calendar.js":"calendar.js", "/automatic.js":"automatic.js", "/invoice.js":"invoice.js", "/dext-learning.js":"dext-learning.js", "/style.css": "style.css"}.get(url.path)
+                name = {"/": "index.html", "/app.js": "app.js", "/workflow.js":"workflow.js", "/calendar.js":"calendar.js", "/automatic.js":"automatic.js", "/invoice.js":"invoice.js", "/dext-learning.js":"dext-learning.js", "/settlement.js":"settlement.js", "/style.css": "style.css"}.get(url.path)
                 if name: return self.send((static / name).read_bytes(), mimetypes.guess_type(name)[0] + "; charset=utf-8")
                 return self.json({"error": "페이지를 찾을 수 없습니다."}, 404)
             except Conflict as error: self.json({"error": str(error)}, 409)
@@ -435,10 +453,16 @@ def make_server(dashboard, port):
                 return self.json({"error": "화면을 새로 연 뒤 다시 시도해 주세요."}, 403)
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                limit=21*1024*1024 if self.path=='/api/final-dext' else 4096
+                limit=21*1024*1024 if self.path=='/api/final-dext' else 2*1024*1024 if self.path.startswith('/api/settlement') else 4096
                 if length < 0 or length > limit: raise ValueError("요청 크기가 올바르지 않습니다.")
                 data = json.loads(self.rfile.read(length) or b"{}")
                 if not isinstance(data, dict): raise ValueError("JSON 객체가 필요합니다.")
+                if self.path == '/api/settlement-sent': return self.json(dashboard.settlement.confirm_sent(data))
+                if self.path == '/api/settlement-build': return self.json(dashboard.settlement.build(data))
+                if self.path == '/api/settlement-verify': return self.json(dashboard.settlement.verify(data.get('package_id')))
+                if self.path == '/api/settlement-cleanup-plan': return self.json(dashboard.settlement.cleanup_plan(data.get('package_id'),data.get('scope')))
+                if self.path == '/api/settlement-cleanup': return self.json(dashboard.settlement.cleanup(data))
+                if self.path == '/api/settlement-open': return self.json(dashboard.settlement.open_folder(data.get('package_id')))
                 if self.path == "/api/photo-check": return self.json(dashboard.confirm_photos(data.get("month"), data.get("revision")))
                 if self.path == "/api/photo-check-cancel": return self.json(dashboard.cancel_photo_check(data.get("month"), data.get("revision")))
                 if self.path == "/api/scan": return self.json(dashboard.start_scan(), 202)
