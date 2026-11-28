@@ -239,6 +239,9 @@ class Collection:
             folder.mkdir(parents=True, exist_ok=True)
             roots.append((folder, None))
         try:
+            from .mobile_inbox import scan as scan_mobile
+            mobile=scan_mobile(self)
+            scanned+=mobile['scanned'];deferred+=mobile['deferred'];issues.extend(mobile['issues'])
             for folder, month in roots:
                 for path in sorted(folder.rglob("*")):
                     if not path.is_file() or path.is_symlink() or path.name.startswith((".", "~$")): continue

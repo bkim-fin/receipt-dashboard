@@ -135,12 +135,14 @@ class Settlement:
         config=self.dashboard.config;drive=config.archive_root_folder.parent
         roots=[p.resolve() for p in drive.iterdir() if p.is_dir() and not p.is_symlink() and re.fullmatch(r'20\d{2}[-_](0[1-9]|1[0-2])',p.name)] if drive.is_dir() else []
         if config.receipt_drop_folder.is_dir():roots.append(config.receipt_drop_folder.resolve())
+        mobile=self.root/'inbox/android'
+        if mobile.is_dir() and not mobile.is_symlink():roots.append(mobile.resolve())
         return roots
     def eligible_origin(self,path):
         p=Path(path)
         if not p.is_absolute() or p.is_symlink() or not p.is_file() or p!=p.resolve():return False
         resolved=p.resolve()
-        if resolved.is_relative_to(self.root):return False
+        if resolved.is_relative_to(self.root) and not resolved.is_relative_to(self.root/'inbox/android'):return False
         for root in self.source_roots():
             if resolved.is_relative_to(root) and not any(q.is_symlink() for q in [p,*p.parents] if q!=root and q.is_relative_to(root)):
                 return True

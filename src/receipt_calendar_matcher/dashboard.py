@@ -218,6 +218,13 @@ class Dashboard:
         result['automatic'] = self.auto.get(month)
         result['delivery'] = self.auto.delivery(month)
         result['dext_audits'] = self.dext_audits()
+        from .mobile_inbox import status as mobile_status
+        result['mobile_inbox'] = mobile_status(self)
+        close=self.settlement.read(month)
+        package=self.settlement.package(close['current']) if close.get('current') else None
+        result['closeout']={'sent':bool(close.get('sent')),'final':bool(self.settlement.final(month)),
+                           'package':bool(package),'cleanup':package['cleanup']['status'] if package else None,
+                           'stale':bool(package and self.settlement.status(month,package['months'])['stale'])}
         return result
 
     def dext_audits(self):
@@ -439,7 +446,7 @@ def make_server(dashboard, port):
                     mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
                     inline = mime.startswith("image/") or mime in {"application/pdf", "text/plain"}
                     return self.send(path.read_bytes(), mime, extra={"Content-Disposition": ("inline" if inline else "attachment") + "; filename*=UTF-8''" + quote(name)})
-                name = {"/": "index.html", "/app.js": "app.js", "/workflow.js":"workflow.js", "/calendar.js":"calendar.js", "/automatic.js":"automatic.js", "/invoice.js":"invoice.js", "/dext-learning.js":"dext-learning.js", "/settlement.js":"settlement.js", "/style.css": "style.css"}.get(url.path)
+                name = {"/": "index.html", "/app.js": "app.js", "/workflow.js":"workflow.js", "/calendar.js":"calendar.js", "/automatic.js":"automatic.js", "/invoice.js":"invoice.js", "/dext-learning.js":"dext-learning.js", "/settlement.js":"settlement.js", "/action-center.js":"action-center.js", "/style.css": "style.css"}.get(url.path)
                 if name: return self.send((static / name).read_bytes(), mimetypes.guess_type(name)[0] + "; charset=utf-8")
                 return self.json({"error": "페이지를 찾을 수 없습니다."}, 404)
             except Conflict as error: self.json({"error": str(error)}, 409)
@@ -457,6 +464,12 @@ def make_server(dashboard, port):
                 if length < 0 or length > limit: raise ValueError("요청 크기가 올바르지 않습니다.")
                 data = json.loads(self.rfile.read(length) or b"{}")
                 if not isinstance(data, dict): raise ValueError("JSON 객체가 필요합니다.")
+                if self.path == '/api/open-mobile-inbox':
+                    from .mobile_inbox import folder,paths
+                    paths(dashboard.root)
+                    location=folder(dashboard.root);location.mkdir(parents=True,exist_ok=True)
+                    subprocess.run(['/usr/bin/open',str(location)],check=True,timeout=10)
+                    return self.json({'opened':True})
                 if self.path == '/api/settlement-sent': return self.json(dashboard.settlement.confirm_sent(data))
                 if self.path == '/api/settlement-build': return self.json(dashboard.settlement.build(data))
                 if self.path == '/api/settlement-verify': return self.json(dashboard.settlement.verify(data.get('package_id')))

@@ -9,6 +9,7 @@ function settlementButtons(){
 }
 function clearSettlementPlan(){settlementPlan=null;$('settlement-clean-check').checked=false;$('settlement-clean-check').disabled=true;$('settlement-clean-plan').innerHTML='';settlementButtons();}
 function renderSettlement(s){
+ if(data&&data.month===s.month){data.closeout={sent:!!s.sent,final:!!s.final,package:!!s.package,cleanup:s.package?.cleanup.status,stale:s.stale};window.dispatchEvent(new CustomEvent('receipt-closeout-rendered'));}
  $('settlement-sent-status').textContent=s.sent?`사용자 발송 확인: ${s.sent.reference} · ${s.sent.sent_date}`:'Invoice 작성 완료와 발송 완료는 별개입니다. 실제 발송 후 위에 확인을 남겨주세요.';
  $('settlement-input-status').textContent=s.error||`${s.items.length}개 원본 · ${s.final?s.final.filename+' 등록됨':'최종 Dext Excel을 위 Invoice 단계에서 등록해 주세요.'} · ${s.sent?'발송 확인됨':'발송 확인 필요'}`;
  $('settlement-map-check').checked=false;
