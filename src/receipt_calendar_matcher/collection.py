@@ -229,6 +229,13 @@ class Collection:
                          if child.is_dir() and re.fullmatch(r"20\d{2}[-_](0[1-9]|1[0-2])", child.name))
         else:
             issues.append({"file": str(drive), "code": "input_root_missing"})
+        for configured in getattr(config, "data", {}).get("additional_receipt_months", []):
+            folder = Path(configured).expanduser()
+            if not folder.is_dir() or not re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])", folder.name):
+                issues.append({"file": str(folder), "code": "invalid_month_folder"})
+                continue
+            if (folder, folder.name) not in roots:
+                roots.append((folder, folder.name))
         if config.receipt_drop_folder.is_dir():
             roots.append((config.receipt_drop_folder, None))
         else:

@@ -104,7 +104,7 @@ def render_docx(payload,number,issue_date,service_month,kind,amount,currency):
 class InvoiceBuilder:
     def __init__(self,dashboard):
         self.dashboard=dashboard;self.root=dashboard.root
-        self.drive=self.root.parent.parent/'invoice'
+        self.drive=dashboard.config.archive_root_folder.parent/'invoice'
         self.store=self.root/'data/invoices';self.store.mkdir(parents=True,exist_ok=True)
         from .invoice_history import InvoiceHistory
         self.history=InvoiceHistory(self)
