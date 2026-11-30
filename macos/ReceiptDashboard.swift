@@ -1,5 +1,6 @@
 import AppKit
 import WebKit
+import UniformTypeIdentifiers
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     var window: NSWindow!
@@ -16,6 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let appItem = NSMenuItem(); appItem.submenu = NSMenu()
         appItem.submenu?.addItem(withTitle: "영수증 대시보드 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(appItem)
+        let file = NSMenuItem()
+        file.submenu = NSMenu(title: "파일")
+        let exportItem = file.submenu?.addItem(withTitle: "인보이스 PDF로 내보내기…", action: #selector(exportInvoicePDF), keyEquivalent: "")
+        exportItem?.target = self
+        menu.addItem(file)
         let edit = NSMenuItem(); edit.submenu = NSMenu(title: "편집")
         for (title, action, key) in [("실행 취소", "undo:", "z"), ("잘라내기", "cut:", "x"), ("복사", "copy:", "c"), ("붙여넣기", "paste:", "v"), ("모두 선택", "selectAll:", "a")] {
             edit.submenu?.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
@@ -39,6 +45,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.contentView = webView; window.setFrameAutosaveName("ReceiptDashboardMainWindow")
         window.center(); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
         reconnect()
+    }
+    @objc func exportInvoicePDF() {
+        let picker = NSOpenPanel()
+        picker.title = "저장한 인보이스 선택"
+        picker.allowedContentTypes = [UTType(filenameExtension: "docx")!]
+        guard picker.runModal() == .OK, let source = picker.url else { return }
+        let save = NSSavePanel()
+        save.allowedContentTypes = [.pdf]
+        save.directoryURL = source.deletingLastPathComponent()
+        save.nameFieldStringValue = source.deletingPathExtension().lastPathComponent + ".pdf"
+        guard save.runModal() == .OK, let destination = save.url else { return }
+        let candidates = [settings["PDFConverter"], "/Applications/LibreOffice.app/Contents/MacOS/soffice",
+                          "/opt/homebrew/bin/soffice", "/usr/local/bin/soffice"]
+        guard let converter = candidates.compactMap({ $0 }).first(where: FileManager.default.isExecutableFile),
+              let helper = Bundle.main.url(forResource: "invoice_pdf", withExtension: "py"),
+              let python = settings["PythonPath"] else {
+            let alert = NSAlert()
+            alert.messageText = "PDF 변환 도구를 찾지 못했습니다. LibreOffice 설치를 확인해 주세요."
+            alert.runModal()
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: python)
+            process.arguments = [helper.path, source.path, destination.path, converter]
+            process.standardError = FileHandle.nullDevice
+            let succeeded: Bool
+            do {
+                try process.run()
+                process.waitUntilExit()
+                succeeded = process.terminationStatus == 0
+            } catch { succeeded = false }
+            DispatchQueue.main.async {
+                if succeeded { NSWorkspace.shared.open(destination) }
+                else {
+                    let alert = NSAlert()
+                    alert.messageText = "PDF를 저장하지 못했습니다. Word 파일과 저장 위치를 확인해 주세요."
+                    alert.runModal()
+                }
+            }
+        }
     }
     @objc func zoomIn() { webView.pageZoom = min(2, webView.pageZoom + 0.1) }
     @objc func zoomOut() { webView.pageZoom = max(0.65, webView.pageZoom - 0.1) }

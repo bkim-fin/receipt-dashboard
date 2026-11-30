@@ -49,6 +49,10 @@ def main():
             'NSCalendarsFullAccessUsageDescription': '영수증 날짜와 출장 일정을 비교하기 위해 달력을 읽습니다.',
             'CFBundleIconFile': 'Receipt'}
     (contents/'Info.plist').write_bytes(plistlib.dumps(info))
+    converter = shutil.which('soffice')
+    if converter:
+        settings['PDFConverter'] = converter
+    shutil.copy2(here/'invoice_pdf.py', contents/'Resources/invoice_pdf.py')
     (contents/'Resources/Runtime.plist').write_bytes(plistlib.dumps(settings))
     with tempfile.TemporaryDirectory(prefix='receipt-macos-') as scratch:
         scratch = Path(scratch)
