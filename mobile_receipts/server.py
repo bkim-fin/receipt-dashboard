@@ -1,0 +1,133 @@
+"""Personal receipt PWA behind a local Tailscale Serve proxy."""
+import hashlib
+import json
+import os
+import re
+import secrets
+import sqlite3
+import subprocess
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit, parse_qs
+
+HERE = Path(__file__).resolve().parent
+ROOT = Path(os.environ["RECEIPT_ROOT"])
+DROP = Path(os.environ["RECEIPT_INTAKE"])
+HOST = os.environ["RECEIPT_HOST"]
+OWNER = os.environ["RECEIPT_OWNER"]
+TOKEN = secrets.token_urlsafe(32)
+AI = threading.BoundedSemaphore(1)
+LABELS = {"complete": "자동 작성 완료", "review": "내가 확인할 것", "missing": "자료 부족"}
+
+
+def report(month, digest):
+    file = ROOT / "data/auto_drafts" / (month + ".json")
+    draft = json.loads(file.read_text()) if file.exists() else {}
+    state = {"month": month, "counts": draft.get("counts", {}), "at": draft.get("at"), "items": []}
+    for row in draft.get("items", []):
+        if digest and row["id"] != "receipt:" + digest:
+            continue
+        state["items"].append({"status": LABELS.get(row["bucket"], row["bucket"]), "reason": row["reason"]})
+    if digest:
+        with sqlite3.connect((ROOT / "data/collection.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
+            indexed = db.execute("SELECT 1 FROM origins WHERE sha256=? AND folder_month=?", (digest, month)).fetchone()
+        state["stage"] = state["items"][0]["status"] if indexed and state["items"] else "접수됨 · 초안 대기" if indexed else "파일 저장됨 · 수집 대기"
+    return state
+
+
+def store_upload(month, ext, data):
+    signatures = {"jpg": data.startswith(b"\xff\xd8\xff"), "png": data.startswith(b"\x89PNG\r\n\x1a\n"), "pdf": data.startswith(b"%PDF-")}
+    if not signatures.get(ext):
+        raise ValueError("JPG, PNG 또는 PDF 파일을 선택하세요.")
+    digest = hashlib.sha256(data).hexdigest()
+    folder = DROP / month
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / (digest + "." + ext)
+    with tempfile.NamedTemporaryFile(dir=folder, prefix=".upload-") as tmp:
+        tmp.write(data)
+        tmp.flush()
+        try:
+            os.link(tmp.name, target)
+        except FileExistsError:
+            if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+                raise ValueError("기존 파일 검증 실패")
+    return digest
+
+
+def answer(question, state):
+    if not AI.acquire(False):
+        raise ValueError("AI가 답변 중입니다. 잠시 후 다시 시도하세요.")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt = "한국어 영수증 정산 도우미. 제공된 월별 기록만 근거로 답하고 미확인 사항을 명시한다. 도구 호출이나 변경은 수행하지 않는다. " + json.dumps({"record": state, "question": question}, ensure_ascii=False)
+            proc = subprocess.run(["codex", "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "apps", "-o", "answer.txt", "-"], cwd=tmp, input=prompt, text=True, capture_output=True, timeout=100)
+            if proc.returncode:
+                raise ValueError("AI 연결 실패 · Mac의 Codex 로그인 및 사용 한도를 확인하세요.")
+            return (Path(tmp) / "answer.txt").read_text()
+    finally:
+        AI.release()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def send(self, data, mime="application/json", code=200):
+        payload = json.dumps(data, ensure_ascii=False).encode() if mime == "application/json" else data
+        self.send_response(code)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def handle_request(self):
+        if self.headers.get("Tailscale-User-Login") != OWNER or self.headers.get("Host") not in {HOST, HOST + ":443"}:
+            return self.send({}, code=403)
+        url = urlsplit(self.path)
+        args = parse_qs(url.query)
+        month = args.get("month", [""])[0]
+        digest = args.get("id", [""])[0]
+        if self.command == "GET":
+            assets = {"/": ("index.html", "text/html; charset=utf-8"), "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"), "/sw.js": ("sw.js","application/javascript"), "/icon192.png": ("icon192.png","image/png"), "/icon512.png": ("icon512.png","image/png")}
+            if url.path in assets:
+                name,mime = assets[url.path]
+                return self.send((HERE/name).read_bytes(), mime)
+            if url.path == "/session":
+                return self.send({"token":TOKEN})
+        if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", month) or (digest and not re.fullmatch(r"[0-9a-f]{64}",digest)):
+            raise ValueError("월 또는 영수증 번호를 확인하세요.")
+        if self.command == "GET" and url.path == "/status":
+            return self.send(report(month,digest))
+        if self.command == "POST":
+            if self.headers.get("Origin") != "https://" + HOST or not secrets.compare_digest(self.headers.get("X-Receipt-Token",""),TOKEN):
+                return self.send({}, code=403)
+            limit = 16*1024*1024 if url.path == "/upload" else 4096
+            size = int(self.headers.get("Content-Length",0))
+            if not 0 < size <= limit:
+                raise ValueError("파일은 최대 16 MB, 질문은 최대 4 KB입니다.")
+            self.connection.settimeout(120)
+            data = self.rfile.read(size)
+            if len(data) != size:
+                raise ValueError("전송이 중단됐습니다.")
+            if url.path == "/upload":
+                return self.send({"id":store_upload(month,args.get("ext",[""])[0],data)})
+            if url.path == "/ask":
+                return self.send({"answer":answer(data.decode(),report(month,digest))})
+        self.send({},code=404)
+
+    def do_GET(self):
+        try:
+            self.handle_request()
+        except ValueError as exc:
+            self.send({"error":str(exc)},code=400)
+        except Exception:
+            self.send({"error":"처리 실패 · 잠시 후 다시 확인하세요."},code=503)
+    do_POST = do_GET
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("127.0.0.1", 8793), Handler).serve_forever()

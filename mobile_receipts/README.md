@@ -1,0 +1,4 @@
+# Mobile receipts
+Run server.py with Python 3 on loopback port 8793 behind Tailscale Serve on HTTPS port 443. Set RECEIPT_HOST to the tailnet DNS hostname without a trailing dot, RECEIPT_OWNER to the authorized Tailscale login, RECEIPT_ROOT to the active dashboard workspace and RECEIPT_INTAKE to a directory scanned by its receipt collector. Start the dashboard worker to index uploads and produce monthly drafts. Use Tailscale Serve identity headers only from the local proxy. Do not place an internet-facing proxy or Funnel in front of this service.
+
+The PWA accepts JPEG, PNG or PDF files up to 16 MiB. Identical bytes reuse the same monthly filename. Status comes from the collection database and the latest saved automatic draft. Keep the page open for progress updates. Questions use the locally authenticated Codex CLI on PATH. Each question includes the selected report and runs independently. Chrome on Android can install the app from the HTTPS page.
