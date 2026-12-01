@@ -1,6 +1,7 @@
 """Personal receipt PWA behind a local Tailscale Serve proxy."""
 from datetime import datetime
 import month_worker
+import task_context
 import hashlib
 import json
 import os
@@ -24,13 +25,32 @@ AI = threading.BoundedSemaphore(1)
 LABELS = {"complete": "자동 작성 완료", "review": "내가 확인할 것", "missing": "자료 부족"}
 
 
+def action_for(month, row):
+    reason = row["reason"]
+    if row["bucket"] == "complete":
+        return ""
+    if "카드내역 필요" in reason:
+        return f"{month}에 이 영수증을 결제한 카드의 이용내역을 등록하세요."
+    if "필수값 확인 필요" in reason:
+        return "원본을 보고 다음 값을 보완하세요 · " + reason.partition(":")[2].strip()
+    if "PDF 필요" in reason:
+        return "해당 거래의 원본 PDF를 추가하세요."
+    if "원본을 읽지 못함" in reason or "연결된 영수증 필요" in reason:
+        return "해당 거래의 읽을 수 있는 영수증 사진 또는 PDF를 추가하세요."
+    return "검토표에서 확인하세요 · " + reason
+
+
 def report(month, digest):
     file = ROOT / "data/auto_drafts" / (month + ".json")
     draft = json.loads(file.read_text()) if file.exists() else {}
     state = {"month": month, "counts": draft.get("counts", {}), "at": draft.get("at"), "items": []}
+    actions = []
     for row in draft.get("items", []):
         if digest and row["id"] != "receipt:" + digest:
             continue
+        action = action_for(month, row)
+        if action and action not in actions:
+            actions.append(action)
         state["items"].append({"status": LABELS.get(row["bucket"], row["bucket"]), "reason": row["reason"]})
     if digest:
         with sqlite3.connect((ROOT / "data/collection.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
@@ -39,6 +59,10 @@ def report(month, digest):
     progress = month_worker.read(ROOT, month)
     state["pipeline"] = progress.get("stage")
     state["workbook_ready"] = bool(progress.get("ok") and month_worker.workbook(ROOT, month).is_file())
+    state["actions"] = actions
+    if not actions and not state["items"] and not digest:
+        state["actions"] = ["이 달의 영수증 사진 또는 PDF를 올리세요."] if not uploads(month) else []
+    state["finished"] = bool(state["workbook_ready"] and state["items"] and all(i["status"] == LABELS["complete"] for i in state["items"]))
     return state
 
 
@@ -121,7 +145,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "GET" and url.path == "/uploads":
             return self.send(uploads(month))
         if self.command == "GET" and url.path == "/status":
-            return self.send(report(month,digest))
+            state = report(month,digest)
+            if state["finished"]:
+                task_context.finish(ROOT, month, digest)
+            state["history"] = task_context.history(ROOT, month, digest)
+            return self.send(state)
         if self.command == "POST":
             if self.headers.get("Origin") != "https://" + HOST or not secrets.compare_digest(self.headers.get("X-Receipt-Token",""),TOKEN):
                 return self.send({}, code=403)
@@ -135,8 +163,20 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("전송이 중단됐습니다.")
             if url.path == "/upload":
                 return self.send({"id":store_upload(month,args.get("ext",[""])[0],data)})
-            if url.path == "/ask":
-                return self.send({"answer":answer(data.decode(),report(month,digest))})
+            if url.path == "/finish":
+                task_context.finish(ROOT, month, digest)
+                return self.send({"finished": True})
+            if url.path in {"/ask", "/summary"}:
+                state = report(month, digest)
+                question = data.decode()
+                token = None
+                if url.path == "/ask" and not state["finished"]:
+                    state["recent_conversation"] = task_context.history(ROOT, month, digest)
+                    token = task_context.begin(ROOT, month, digest, question)
+                reply = answer(question, state)
+                if token:
+                    task_context.append(ROOT, *token, reply)
+                return self.send({"answer": reply})
         self.send({},code=404)
 
     def do_GET(self):
@@ -150,5 +190,16 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    def clean_contexts():
+        while True:
+            try:
+                for month, receipt in task_context.active(ROOT):
+                    if report(month, receipt)["finished"]:
+                        task_context.finish(ROOT, month, receipt)
+            except (ValueError, OSError, sqlite3.Error):
+                pass
+            threading.Event().wait(60)
+
+    threading.Thread(target=clean_contexts, daemon=True).start()
     month_worker.start(ROOT, DROP)
     ThreadingHTTPServer(("127.0.0.1", 8793), Handler).serve_forever()
