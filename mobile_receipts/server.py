@@ -1,4 +1,5 @@
 """Personal receipt PWA behind a local Tailscale Serve proxy."""
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -35,6 +36,17 @@ def report(month, digest):
             indexed = db.execute("SELECT 1 FROM origins WHERE sha256=? AND folder_month=?", (digest, month)).fetchone()
         state["stage"] = state["items"][0]["status"] if indexed and state["items"] else "접수됨 · 초안 대기" if indexed else "파일 저장됨 · 수집 대기"
     return state
+
+
+def uploads(month):
+    folder = DROP / month
+    rows = []
+    for path in folder.glob("*"):
+        if not re.fullmatch(r"[0-9a-f]{64}\.(?:jpg|png|pdf)", path.name) or path.is_symlink() or not path.is_file():
+            continue
+        stamp = datetime.fromtimestamp(path.stat().st_mtime)
+        rows.append((stamp, {"id": path.stem, "name": stamp.strftime("%m.%d %H:%M") + " · " + path.suffix[1:].upper()}))
+    return [row for _, row in sorted(rows, key=lambda pair: pair[0], reverse=True)]
 
 
 def store_upload(month, ext, data):
@@ -100,6 +112,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send({"token":TOKEN})
         if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", month) or (digest and not re.fullmatch(r"[0-9a-f]{64}",digest)):
             raise ValueError("월 또는 영수증 번호를 확인하세요.")
+        if self.command == "GET" and url.path == "/uploads":
+            return self.send(uploads(month))
         if self.command == "GET" and url.path == "/status":
             return self.send(report(month,digest))
         if self.command == "POST":
