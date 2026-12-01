@@ -27,6 +27,7 @@ def main() -> None:
     local_parser.add_argument("--month", help="Process only a month folder such as 2026-06")
     workbook_parser = subparsers.add_parser("workbook")
     workbook_parser.add_argument("--month", required=True, help="Month to process, such as 2026-06")
+    workbook_parser.add_argument("--from-collection", action="store_true", help="Use all inventoried receipts for this month")
     workbook_parser.add_argument("--card-folder", help="Folder containing card statement Excel files")
     workbook_parser.add_argument("--output", help="Output .xlsx path")
     workbook_parser.add_argument("--import-review", help="Read-only, one-time import of edits from an existing workbook")
@@ -83,7 +84,7 @@ def main() -> None:
         if not output.resolve().is_relative_to((config.root_dir / "results").resolve()):
             raise ValueError("Workbook output must be under text/results; original folders are read-only")
         pipeline = ReceiptPipeline(config)
-        receipts = run_local(config, pipeline, month=args.month)
+        receipts = [] if args.from_collection else run_local(config, pipeline, month=args.month)
         card_folder = Path(args.card_folder) if args.card_folder else default_card_folder(config, args.month)
         business_travel_dates = fetch_business_travel_dates(config, args.month)
         card_transactions = None
@@ -93,6 +94,22 @@ def main() -> None:
             collection = Collection(config.root_dir)
             try:
                 result = collection.scan(config)
+                if args.from_collection:
+                    from .state import hash_file
+                    rows = collection.db.execute(
+                        "SELECT DISTINCT a.sha256,a.archive_path FROM assets a JOIN origins o USING(sha256) "
+                        "WHERE a.kind='receipt' AND o.folder_month=? ORDER BY a.sha256", (args.month,))
+                    for row in rows.fetchall():
+                        path = config.root_dir / row["archive_path"]
+                        if hash_file(path) != row["sha256"]:
+                            raise ValueError("Receipt archive verification failed")
+                        origins = collection.db.execute("SELECT origin_key FROM origins WHERE sha256=? AND folder_month=? ORDER BY origin_key", (row["sha256"], args.month))
+                        for origin in origins:
+                            source = Path(origin[0])
+                            if source.is_absolute() and source.is_file() and hash_file(source) == row["sha256"]:
+                                path = source
+                                break
+                        receipts.append(pipeline.process_file(path, move_file=False, update_state=False, wait_for_stable=False))
                 snapshot = collection.snapshot()
                 card_transactions = collection.transactions_for_month(args.month)
                 if result["issues"] or snapshot["pending_sources"]:
