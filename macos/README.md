@@ -1,28 +1,18 @@
-# Mac 앱
+# Mac app
 
-Owned First와 같은 AppKit + WebKit 독립 창으로 기존 영수증 대시보드를 엽니다.
-브라우저나 터미널을 먼저 열 필요가 없습니다. 같은 작업 폴더의 실행 중인 서버를
-재사용하며 서버가 없으면 자동으로 시작합니다. 다른 서비스나 다른 작업 폴더가
-주소를 사용 중이면 연결을 거부합니다.
+Like Owned First, Receipt Dashboard opens in a standalone AppKit window backed by WebKit. Launch it from the Dock or Finder. It reuses the server for the same workspace or starts one if needed. If a different workspace or service is using the address, the app refuses the connection.
 
 ```bash
 python3 macos/build.py --install
 ```
 
-- 설치: `~/Applications/Receipt Dashboard.app` (화면 이름: 영수증 대시보드)
-- 빌드 결과와 이 Mac용 ZIP: `work/macos/`
-- 기존 설치가 있으면 `work/macos/previous-*.app`으로 보존한 뒤 교체합니다.
-- 실행 환경은 기본 `$HOME/.receipt-calendar-matcher/venv/bin/python`입니다.
-  다른 경로는 `--python`, 프로젝트는 `--project-root`로 지정합니다.
-- 이 Mac의 기존 프로젝트와 Python 환경에 연결하는 앱입니다. 다른 Mac에서는
-  프로젝트 설치와 개인 설정을 마친 뒤 해당 Mac에서 다시 빌드하세요.
-- 영수증·DB·검토 상태·Invoice를 앱 안으로 복사하거나 초기화하지 않습니다.
-  앱 업데이트와 실제 데이터 저장은 분리됩니다.
-- 닫기 버튼으로 창을 닫아도 Dock에서 다시 열 수 있습니다. 앱 종료 후에도
-  이미 시작한 로컬 서버는 기존 브라우저 실행 방식과 같이 동작합니다.
-  Mac 재시작 후에는 앱을 열면 서버도 다시 시작됩니다. 로그인 자동 실행은 추가하지 않습니다.
-- `보기 → 다시 연결` / `⌘R`로 연결을 다시 시도할 수 있습니다.
-- 파일 선택, 확인 창, 파일 다운로드의 저장 위치 선택을 지원합니다.
-- 삼성 Gmail 예약 확인은 앱과 별개의 승인된 채팅 자동화가 담당합니다.
-- 실행 로그: `data/dashboard/app-launch.log`, 서버 로그: `data/dashboard/server.log`.
-- 실행 경로가 들어간 `Runtime.plist`, 앱 번들, ZIP, 실제 화면은 공개 Git에 올리지 않습니다.
+- The installer places the app at `~/Applications/Receipt Dashboard.app`. Its display name is **Receipt Dashboard** (영수증 대시보드).
+- Build output and the ZIP for this Mac are in `work/macos/`. When replacing an installed version, the installer saves the previous app as `work/macos/previous-*.app`.
+- The default interpreter is `$HOME/.receipt-calendar-matcher/venv/bin/python`. Use `--python` to select another interpreter or `--project-root` to select the workspace.
+- On another Mac, install the project, configure your local settings and rebuild the app on that machine. Receipts, the database, review history and invoices stay in the workspace across app updates.
+- Close the window and reopen it from the Dock. Quitting the app leaves the local server running. After restarting the Mac, open the app to start the server again. Installation does not add a login item.
+- Choose **View → Reconnect** (보기 → 다시 연결) or press **⌘R** to retry the connection.
+- The app supports file selection, confirmation dialogs and choosing where to save downloads.
+- A separately authorized chat automation checks Gmail for Samsung Card messages on a schedule.
+- For launch problems, see `data/dashboard/app-launch.log`. Server logs are in `data/dashboard/server.log`.
+- Keep the machine-specific `Runtime.plist`, app bundles, ZIP archives and screenshots of actual data out of public Git.
