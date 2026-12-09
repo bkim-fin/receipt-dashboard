@@ -8,7 +8,7 @@ Configure `pkm/dext/aside-config.json` locally with `{"sessions_root":"/absolute
 
 For complete before/after/reason coverage, Aside must save one structured export after successfully verifying a Dext edit. A saved screen snapshot alone cannot establish who changed a field or why. Have the Aside task follow this instruction:
 
-> Dext를 수정하기 전에 항목 ID, 청구 ID, 원래 값을 기록한다. 수정 후 실제 저장된 값을 다시 확인한다. 확인된 변경만 아래 receipt-dext-corrections/v1 형식으로 text/inbox/aside/dext-corrections-고유이름.json에 저장한다. 이유는 사용자가 밝힌 이유 또는 실제 작업 근거를 그대로 기록하며, 없으면 null로 둔다. actor는 실제 작업 주체를 기록한다. 실패하거나 아직 저장을 확인하지 못한 변경은 성공 사건으로 내보내지 않는다. 규칙 확정은 영수증 대시보드에서 사용자가 수행한다.
+> Before editing Dext, record the item ID, claim ID and original value. After editing, check the value Dext actually saved. Export only verified changes in the `receipt-dext-corrections/v1` format shown below to `text/inbox/aside/dext-corrections-<unique-name>.json`. Record the reason the user gave or the evidence from the work itself. Use `null` if neither is available. Set `actor` to whoever made the change. Exclude failed or unverified edits from successful correction events. The user confirms rules in Receipt Dashboard.
 
 ```json
 {
