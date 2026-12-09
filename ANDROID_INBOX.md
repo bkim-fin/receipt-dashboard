@@ -18,9 +18,9 @@ The Mac dashboard reads this inbox every minute while its server is running. Fil
 
 ## Month-end cleanup
 
-Invoice sending is explicitly confirmed and final Dext Excel registered. Connect receipts to final Dext rows or documented non-submission, then create and verify the tax folder. The **보관 승인** step previews exact original file paths. Only the explicit **정리** action Trashes validated inbox files and any other selected redundant originals; it never clears the whole inbox. Unrelated/new files stay. A two-way FolderSync pair subsequently propagates the removal to the phone; local Trash success does not prove Drive or phone synchronization. Android Trash preservation is not guaranteed. The verified tax copies, final Excel and filename mapping remain outside the synchronized inbox, and the Mac Trash is not emptied.
+Invoice sending is explicitly confirmed and final Dext Excel registered. Connect receipts to final Dext rows or documented non-submission, then create and verify the tax folder. The **Approve archiving** (보관 승인) step previews exact original file paths. Only the explicit **Clean up** (정리) action Trashes validated inbox files and any other selected redundant originals; it never clears the whole inbox. Unrelated/new files stay. A two-way FolderSync pair subsequently propagates the removal to the phone; local Trash success does not prove Drive or phone synchronization. Android Trash preservation is not guaranteed. The verified tax copies, final Excel and filename mapping remain outside the synchronized inbox, and the Mac Trash is not emptied.
 
-Current dashboard connection label is deliberately **폰 연결 미확인**: local file presence cannot prove phone configuration or deletion propagation. Complete the phone-side upload and cleanup test before treating the full connection as live.
+Current dashboard connection label is deliberately **Phone connection unverified** (폰 연결 미확인): local file presence cannot prove phone configuration or deletion propagation. Complete the phone-side upload and cleanup test before treating the full connection as live.
 
 Official setup: https://foldersync.io/docs/help/quickstart/
 Settings: https://foldersync.io/docs/help/v2/folderpairsettings/
