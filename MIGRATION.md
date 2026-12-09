@@ -1,32 +1,32 @@
 # Migration Guide
 
-이 프로젝트를 다른 Mac에서 다시 쓰기 위한 복구 절차입니다.
+Use this guide to restore the legacy CLI workflow on another Mac.
 
-## 전제
+## Prerequisites
 
-새 Mac에 아래가 필요합니다.
+Set up the following on the new Mac.
 
 - Google Drive for desktop
-- `receipts@example.com` 계정으로 Google Drive 동기화
-- Apple Calendar에 Google Calendar 동기화
+- Google Drive sync for the receipt account (shown here as `receipts@example.com`)
+- Google Calendar synced to Apple Calendar
 - Xcode Command Line Tools
 - Python 3
 
-Xcode Command Line Tools가 없으면 터미널에서 먼저 실행하세요.
+If Xcode Command Line Tools are missing, run this command in Terminal.
 
 ```bash
 xcode-select --install
 ```
 
-## 1. Google Drive 동기화 확인
+## 1. Check Google Drive sync
 
-Finder에서 아래 폴더가 보이는지 확인합니다.
+In Finder, open My Drive (내 드라이브) and look for the following folder.
 
 ```text
 Google Drive > 내 드라이브 > Business_Receipts
 ```
 
-이 안에 다음 폴더/파일이 있어야 합니다.
+It should contain these folders and files.
 
 ```text
 Receipt_Drop/
@@ -36,100 +36,100 @@ receipt_test_summary.md
 receipt_event_filter_comparison.csv
 ```
 
-## 2. 프로젝트 폴더로 이동
+## 2. Open the project folder
 
-터미널에서 `receipt-calendar-matcher` 폴더로 이동합니다.
+In Terminal, change to the `receipt-calendar-matcher` folder.
 
-가장 쉬운 방법:
+For a Drive folder mounted at the Korean-language path, run:
 
 ```bash
 cd "$HOME/내 드라이브/Business_Receipts/receipt-calendar-matcher"
 ```
 
-만약 위 경로가 없으면 Finder에서 `receipt-calendar-matcher` 폴더를 터미널 창으로 드래그해서 `cd ` 뒤에 붙이면 됩니다.
+If your mount path differs, type `cd ` in Terminal and drag the project folder from Finder into the window.
 
-## 3. 새 Mac 초기화
+## 3. Set up the new Mac
 
-아래 한 줄을 실행합니다.
+Run the bootstrap script.
 
 ```bash
 bash scripts/bootstrap_new_mac.sh
 ```
 
-이 스크립트가 하는 일:
+The script performs the following steps.
 
-- 현재 Mac의 Google Drive 경로에 맞게 `config.yaml` 수정
-- 로컬 런타임 `$HOME/.receipt-calendar-matcher/venv` 새로 생성
-- Python 의존성 설치
-- 로컬 패키지 설치
-- macOS Vision OCR helper 빌드
-- Apple Calendar helper 빌드
-- 테스트 실행
+- Updates `config.yaml` with the Google Drive path on this Mac
+- Creates a new local runtime at `$HOME/.receipt-calendar-matcher/venv`
+- Installs Python dependencies
+- Installs the local package
+- Builds the macOS Vision OCR helper
+- Builds the Apple Calendar helper
+- Runs the tests
 
-## 4. 로컬 테스트
+## 4. Test locally
 
 ```bash
 source "$HOME/.receipt-calendar-matcher/venv/bin/activate"
 receipt-calendar-matcher run-local
 ```
 
-또는 activation 없이:
+To run without activating the environment:
 
 ```bash
 bash scripts/run_local.sh
 ```
 
-결과는 아래에 생성됩니다.
+The CLI writes its results here:
 
 ```text
 Business_Receipts/receipt-calendar-matcher/.state/local_results.csv
 ```
 
-사람이 보기 쉬운 공유용 결과는 필요할 때 아래 파일로 복사하면 됩니다.
+To create a copy for sharing, run:
 
 ```bash
 cp .state/local_results.csv ../receipt_test_results.csv
 ```
 
-## 5. 권한
+## 5. Grant permissions
 
-처음 실행할 때 macOS가 권한을 물어볼 수 있습니다.
+On first use, macOS may request access to the following resources.
 
-- Calendar 접근 권한 허용
-- Google Drive 파일 접근 권한 허용
+- Calendar
+- Google Drive files
 
-거부하면 Calendar matching이나 OCR이 실패할 수 있습니다.
+Without these permissions, calendar matching or OCR may fail.
 
-## 6. Google Sheet 연동은 나중 단계
+## 6. Connect Google Sheets (optional)
 
-현재 테스트는 Google Sheet 없이 `run-local`로 충분합니다.
+Use `run-local` to test the workflow without Google Sheets.
 
-Google Sheet까지 붙일 때만 아래 파일이 필요합니다.
+To enable the Google Sheets integration, provide the OAuth client file at:
 
 ```text
 credentials/google_oauth_client.json
 ```
 
-그 뒤:
+Then initialize the sheet and run one processing pass.
 
 ```bash
 receipt-calendar-matcher init-sheet
 receipt-calendar-matcher run-once
 ```
 
-## 현재 기준 규칙
+## Calendar matching rules
 
-매칭 후보에서 제외하는 일정:
+Exclude these events from receipt matching:
 
-- 개인 일정
-- 운동/악기
-- 생리기간 `PO`
+- Personal appointments
+- Exercise and music practice
+- Period tracking entries marked `PO`
 - virtual call
-- weekly/whitelabel/broker/leverage/webinar 류 온라인콜
+- Online calls such as weekly, white-label, broker, leverage and webinar calls
 
-매칭 후보에 남기는 일정:
+Keep these events as matching candidates:
 
-- 사람 만나는 일정
-- 토론/미팅
-- 점심/커피챗
-- 편집자/기자/파트너 미팅
+- In-person appointments
+- Discussions and meetings
+- Lunch and coffee chats
+- Meetings with editors, journalists and partners
