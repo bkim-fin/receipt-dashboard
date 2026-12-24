@@ -61,7 +61,14 @@ class AutoWorkflow:
             card_saved=saved_record(state,card['id']) if card else {}
             # Description is a factual merchant label, never an invented business purpose.
             merchant=values.get('Merchant') or ''
-            for key,value in {'Class':_class_for_merchant(str(merchant)),'Description':str(merchant)}.items():
+            description=str(merchant)
+            if merchant=='Grab' and parsed.get('grab_version'):
+                description='Grab ride'
+                if parsed.get('ride_time'): description+=' · '+parsed['ride_time']
+                if parsed.get('ride_card') and 'Note' not in values and 'Note' not in overrides:
+                    values['Note']=parsed['ride_card']
+                    sources['Note']='Grab'
+            for key,value in {'Class':_class_for_merchant(str(merchant)),'Description':description}.items():
                 if key not in overrides and values.get(key) in (None,'') and value:
                     values[key]=value;sources[key]='거래처 기준 제안' if key=='Class' else '거래처 이름'
             decision=baseline.get('Decision',card_saved.get('Decision','Undecided'))

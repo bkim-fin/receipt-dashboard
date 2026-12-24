@@ -73,6 +73,14 @@ NOISY_MERCHANT_WORDS = {
 
 
 def parse_receipt(text: str, fallback_date: date | None = None, ocr_confidence: float = 0) -> ReceiptFields:
+    from .grab import parse
+    ride = parse(text)
+    if ride:
+        fields, booking = ride
+        if booking:
+            fields.issues = _issues(fields)
+            fields.confidence = _confidence(fields, ocr_confidence)
+        return fields
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     joined = "\n".join(lines)
     fields = ReceiptFields()

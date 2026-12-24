@@ -408,6 +408,7 @@ def _classify(txn: CardTransaction, matched: dict | None, business_travel_dates:
 
 def _class_for_merchant(merchant: str) -> str:
     text = merchant.lower()
+    if text.strip()=="grab": return "Transportation"
     if any(keyword in text for keyword in ["uber", "우버", "taxi", "taxime", "transit", "지하철", "버스"]):
         return "Transportation"
     if any(keyword in text for keyword in ["restaurant", "ristorante", "cafe", "caffe", "bakery", "kitchen", "스타벅스", "뚜레쥬르"]):

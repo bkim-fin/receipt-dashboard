@@ -140,7 +140,9 @@ class ReceiptReview:
         cache = self.root/'data/extraction'/f'{sha}.json'
         if cache.exists():
             data=json.loads(cache.read_text())
-            if data.get('version')==1 and data.get('sha256')==sha: return data
+            if data.get('version')==1 and data.get('sha256')==sha:
+                if data.get('grab_version') == 1 or 'Booking ID' not in data.get('text',''):
+                    return data
         if path.suffix.lower()=='.txt': text,confidence=path.read_text(encoding='utf-8'),1.0
         else:
             result=subprocess.run([str(self.dashboard.config.path_from_root('ocr_helper')),str(path)],check=True,capture_output=True,text=True,timeout=120)
@@ -148,6 +150,11 @@ class ReceiptReview:
         fields=parse_receipt(text,ocr_confidence=confidence)
         data={'version':1,'sha256':sha,'text':text,'confidence':confidence,'date':fields.receipt_date.isoformat() if fields.receipt_date else None,
               'merchant':fields.merchant,'amount':fields.amount,'currency':fields.currency}
+        if 'Booking ID' in text:
+            data['grab_version']=1
+            if fields.merchant=='Grab':
+                data['ride_card']=fields.card_name
+                data['ride_time']=fields.receipt_time.strftime('%H:%M') if fields.receipt_time else None
         cache.parent.mkdir(parents=True,exist_ok=True);atomic_json(cache,data)
         return data
 

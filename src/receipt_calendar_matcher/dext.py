@@ -195,6 +195,7 @@ CLASS_RULES = [
 
 def dext_class_for(receipt: ProcessedReceipt) -> str:
     merchant = (receipt.fields.merchant or "").lower()
+    if merchant == "grab": return "Transportation"
     ocr_text = receipt.ocr_text.lower()
     haystack = f"{merchant}\n{ocr_text}"
     for class_name, keywords in CLASS_RULES:
