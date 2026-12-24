@@ -241,7 +241,7 @@ class Collection:
         else:
             issues.append({"file": str(config.receipt_drop_folder), "code": "receipt_drop_missing"})
         # The upload inbox is a folder boundary, not a filename guess about the card issuer.
-        for issuer in ["samsung", "kb"]:
+        for issuer in ["samsung", "kb", "shinhan"]:
             folder = self.root / "inbox" / issuer
             folder.mkdir(parents=True, exist_ok=True)
             roots.append((folder, None))
@@ -311,7 +311,7 @@ class Collection:
             for row in self.db.execute("SELECT currency,amount FROM transactions WHERE substr(date,1,7)=?", (month,)):
                 totals[row[0]] = totals.get(row[0], Decimal(0)) + Decimal(row[1])
             summary.append({"month": month, "unique_receipts": receipt_count,
-                            "card_transactions": {"samsung": card_counts.get("samsung"), "kb": card_counts.get("kb")},
+                            "card_transactions": {"samsung": card_counts.get("samsung"), "kb": card_counts.get("kb"), "shinhan": card_counts.get("shinhan")},
                             "raw_card_totals_by_currency": {k: str(v) for k,v in totals.items()},
                             "collection_status": "needs_user_confirmation", "complete": None})
         data = {"updated_at": now(), "months": summary,

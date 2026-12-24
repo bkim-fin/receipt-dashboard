@@ -175,7 +175,7 @@ class Dashboard:
         receipts.sort(key=lambda r: (r["date"] or "9999", r["name"]))
         cards = []
         transaction_ids = []
-        for source, label in [("Samsung domestic", "삼성 국내"), ("Samsung overseas", "삼성 해외"), ("KB card", "KB")]:
+        for source, label in [("Samsung domestic", "삼성 국내"), ("Samsung overseas", "삼성 해외"), ("KB card", "KB"), ("Shinhan card", "신한")]:
             rows = con.execute("SELECT id,date FROM transactions WHERE source=? AND substr(date,1,7)=? ORDER BY date", (source, month)).fetchall()
             files = con.execute("SELECT count(DISTINCT s.sha256) FROM transaction_sources s JOIN transactions t ON t.id=s.transaction_id WHERE t.source=? AND substr(t.date,1,7)=?", (source, month)).fetchone()[0]
             transaction_ids.extend(r["id"] for r in rows)
@@ -265,8 +265,8 @@ class Dashboard:
             {'title':'우버 정리','state':'일부 식별' if uber else '확인 필요','detail':f'PDF {sum(r["kind"]=="pdf" for r in uber)}개 · 텍스트 {sum(r["kind"]=="text" for r in uber)}개',
              'note':'파일명·기존 작업표로 식별한 자료입니다. Aside 전체 수신 완료는 미확인입니다.','target':'photos'},
             {'title':'카드내역 정리','state':'자료 있음' if any(c['count'] is not None for c in data['cards']) else '대기',
-             'detail':f'{sum(c["count"] or 0 for c in data["cards"])}건 · {sum(c["count"] is not None for c in data["cards"])}/3종',
-             'note':'삼성 국내·해외·KB 수집 기준. 한 달치 완비를 뜻하지 않습니다.','target':'collection'},
+             'detail':f'{sum(c["count"] or 0 for c in data["cards"])}건 · {sum(c["count"] is not None for c in data["cards"])}/4종',
+             'note':'삼성 국내·해외·KB·신한 수집 기준. 한 달치 완비를 뜻하지 않습니다.','target':'collection'},
             {'title':'내역 대조','state':'진행 중' if self.review.job.get('status')=='running' and self.review.job.get('month')==month else '재대조 필요' if comparison and not fresh else '일부 확인 필요' if fresh and comparison['incomplete'] else '대조됨' if fresh else '대기',
              'detail':f'{len(comparison["rows"])}건 비교' if comparison else '최신 대조 실행 전','note':'수정 날짜·금액과 카드 원자료의 일대일 후보를 비교합니다.','target':'reconcile-section'},
             {'title':'부족한 영수증','state':'후보 확인' if fresh and missing else '대조 결과 확인' if fresh else '대조 대기',

@@ -117,8 +117,8 @@ def _text(payload):
 
 
 def parse_statement(path: Path, issuer: str):
-    if issuer not in {"samsung", "kb"}:
-        raise ImportIssue("unknown_issuer", "Issuer must be samsung or kb")
+    if issuer not in {"samsung", "kb", "shinhan"}:
+        raise ImportIssue("unknown_issuer", "Unsupported card issuer")
     suffix = path.suffix.lower()
     payload = path.read_bytes()
     try:
@@ -147,6 +147,8 @@ def parse_statement(path: Path, issuer: str):
     except (BadZipFile, ET.ParseError, OSError, subprocess.SubprocessError) as error:
         raise ImportIssue("read_failed", "Could not read statement; original preserved") from error
 
+    if issuer == "shinhan":
+        return _shinhan(grids)
     result, recognized = [], False
     for grid in grids:
         for start, header in enumerate(grid):
@@ -197,3 +199,48 @@ def parse_statement(path: Path, issuer: str):
     if not recognized or not result:
         raise ImportIssue("unsupported_or_empty", "No verified transaction rows; not marked complete")
     return result
+
+
+def _shinhan(grids):
+    """Validate PAY exports against their KRW footer before using local currency."""
+    header = "거래일 카드구분 이용카드 가맹점명 업종 승인번호 금액 매입구분 이용구분 거래통화 최초결제일자 해외이용금액 취소상태".split()
+    if len(grids) != 1 or not grids[0] or [v.strip() for v in grids[0][0]] != header:
+        raise ImportIssue("unsupported_format", "Unrecognized Shinhan PAY header")
+    rows, total, count = [], Decimal(0), 0
+    footer = False
+    for index, row in enumerate(grids[0][1:], 2):
+        if not any(row):
+            continue
+        if footer and row[0].startswith("* 표시된 총 합계 금액") and not any(row[1:]):
+            continue
+        if footer or len(row) != len(header):
+            raise ImportIssue("invalid_row", "Unexpected Shinhan PAY row")
+        match = re.fullmatch(r"총\s*(\d+)건", row[3])
+        if match and not row[0]:
+            if int(match[1]) != count or total != _number(row[6]):
+                raise ImportIssue("total_mismatch", "Check Shinhan PAY count and KRW total")
+            footer = True
+            continue
+        try:
+            dt = datetime.strptime(row[0], "%Y.%m.%d %H:%M")
+        except ValueError as exc:
+            raise ImportIssue("invalid_date", "Invalid Shinhan date") from exc
+        count += 1
+        krw = _number(row[6])
+        if row[12] == "취소" and row[7] in ("승인취소", "거래취소") and krw <= 0:
+            continue  # Already reflected in footer. Retained in immutable statement.
+        if row[12] or row[7] not in ("승인", "결제확정") or not row[3] or krw <= 0:
+            raise ImportIssue("unknown_status", "Check Shinhan payment status")
+        total += krw
+        currency = row[9].strip().upper()
+        if bool(currency) != bool(row[11]) or (currency and not re.fullmatch("[A-Z]{3}", currency)):
+            raise ImportIssue("missing_fields", "Check foreign amount and currency")
+        amount = _number(row[11]) if currency else krw
+        if amount <= 0:
+            raise ImportIssue("invalid_amount", "Invalid Shinhan amount")
+        txn = CardTransaction("Shinhan card", dt.date().isoformat(), dt.strftime("%H:%M"),
+                              row[3], float(amount), currency or "KRW", row[7], row[5])
+        rows.append(ParsedTransaction(txn, format(amount, "f"), index, row[2]))
+    if not footer or not rows:
+        raise ImportIssue("unsupported_or_empty", "Missing Shinhan PAY total or charges")
+    return rows
