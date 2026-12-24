@@ -2,7 +2,7 @@
 function actionModel(d){
  const c=d.counts,p=d.progress||{},draft=d.automatic?.data,latest=draft&&!draft.stale,close=d.closeout||{},delivery=d.delivery||{};
  const missing=latest?draft.counts.missing:null,review=latest?draft.counts.review:null;
- const cards=d.cards.filter(x=>x.count===null).map(x=>x.label),tasks=[];
+ const cards=d.cards.filter(x=>x.count===null&&x.label!=='삼성 해외').map(x=>x.label),tasks=[];
  if(c.unavailable)tasks.push({stage:1,text:`보관 파일 ${c.unavailable}개 확인 필요`,target:'photos'});
  if(d.mobile_inbox?.pending)tasks.push({stage:1,text:`Android 수집함 ${d.mobile_inbox.pending}개 수집 대기`,target:'mobile-inbox'});
  if(d.mobile_inbox?.changed||d.mobile_inbox?.errors?.length)tasks.push({stage:1,text:'Android 수집함 파일 검증 확인 필요',target:'mobile-inbox'});
@@ -26,7 +26,7 @@ function actionModel(d){
 if(typeof module!=='undefined')module.exports={actionModel};
 if(typeof document!=='undefined'){
  const main=document.querySelector('main');
- const panel=document.createElement('section');panel.className='panel action-center';panel.id='action-center';panel.innerHTML='<div class="eyebrow">YOUR NEXT ACTION</div><h2>지금 내가 할 일</h2><p>네 번의 확인으로 정산을 마칩니다. 자동 처리 내역은 아래에 접어두었습니다.</p><div id="action-cards" class="action-cards"></div><div id="action-next" aria-live="polite"></div>';
+ const panel=document.createElement('section');panel.className='panel action-center';panel.id='action-center';panel.innerHTML='<div class="eyebrow">YOUR NEXT ACTION</div><h2>지금 내가 할 일</h2><p>네 번의 확인으로 정산을 마칩니다. 자동 처리 내역은 아래에 접어두었습니다.</p><div id="action-cards" class="action-cards"></div><div id="settlement-guide" style="overflow-wrap:anywhere"></div><div id="action-next" aria-live="polite"></div>';
  document.querySelector('.heading').after(panel);
  const selectors=[['.review-banner','#metrics','#mobile-inbox','#collection','#photos','#attention','#missing-section'],['#auto-items-section','#reconcile-section','#dext-learning-section'],['#invoice-section','#settlement-sent-form','#settlement-sent-status'],['#settlement-section']];
  const titles=['자료 보완','예외 판단','정산 확정','보관 승인'];
@@ -36,6 +36,7 @@ if(typeof document!=='undefined'){
  const footer=main.querySelector('footer');if(footer)main.append(footer);
  let displayedMonth=null;
  function renderActions(){if(!data)return;const model=actionModel(data);$('action-cards').innerHTML=model.stages.map(s=>`<a href="#action-stage-${s.number}" class="action-card ${s.state==='확인 필요'?'needs-action':''}"><span>0${s.number}</span><strong>${s.title}</strong><b>${s.state}</b><small>${s.tasks.filter(t=>!t.waiting).length}가지 확인 항목</small></a>`).join('');
+ $('settlement-guide').innerHTML=settlementGuide(data);
  $('action-next').innerHTML='<h3>먼저 확인할 것</h3>'+(model.tasks.length?'<ul>'+model.tasks.map(t=>`<li><a href="#${t.target}" ${t.filter?`data-action-filter="${t.filter}"`:''}><span>${titles[t.stage-1]}</span> ${esc(t.text)}</a></li>`).join('')+'</ul>':'<p>현재 데이터에서 확인할 항목이 없습니다. 한 달치 자료의 완비를 자동 보증하는 것은 아닙니다.</p>');
  model.stages.forEach(s=>$(`action-status-${s.number}`).textContent=s.state);
  $('action-auto-count').textContent=model.automatic===null?'최신 결과 대기':`기본값 자동 작성 ${model.automatic}항목 · 청구 승인과 별개`;
@@ -48,4 +49,21 @@ if(typeof document!=='undefined'){
  window.addEventListener('receipt-closeout-rendered',renderActions);
  function renderMobileInbox(s){if(!s)return;$('mobile-inbox-status').textContent=`수집함 ${s.files}개 · 보존본 검증 ${s.collected}개 · 수집 대기 ${s.pending}개 · 확인 필요 ${s.changed+s.errors.length}개`;$('mobile-inbox-path').textContent=s.path;$('mobile-inbox-note').textContent=s.connection+' / '+s.month_basis;$('mobile-inbox-errors').textContent=s.errors.join(' · ');}
  $('open-mobile-inbox').addEventListener('click',async()=>{try{await api('/api/open-mobile-inbox',{});}catch(e){notice(e.message,true);}});
+}
+function settlementGuide(d){
+ const a=d.automatic?.data,p=d.progress||{};
+ const cards=d.cards.map(x=>esc(x.label)+' '+(x.count==null?'미등록':x.count+'건')).join(' · ');
+ const head='<h3>'+esc(d.month)+' 정산 현황</h3><p>'+cards+'</p>';
+ if(!a||a.stale||!a.guide)return head+'<a href="#reconcile-section">최신 대조 결과 확인하기</a>';
+ const byId=new Map(a.items.map(i=>[i.id,i]));
+ const pending=a.guide.filter(g=>g.status==='확인');
+ const rest=a.guide.filter(g=>g.status!=='확인');
+ const list=rows=>'<ul>'+rows.map(g=>{
+   const i=byId.get(g.id),f=i.fields;
+   return '<li><b>'+esc(g.status)+'</b> '+esc(f.Date||'날짜 미확인')+' · '+esc(i.name)+' · '+esc(String(f.Net?.toLocaleString()??'미확인'))+' '+esc(f.Currency||'')+'<br>'+esc(g.note)+'</li>';
+ }).join('')+'</ul>';
+ const next=pending.length?'증빙 '+pending.length+'건을 먼저 확인하세요':'카드별 미연결 거래와 업무 여부를 검토하세요';
+ return head+'<strong>영수증·문서 '+a.guide.length+'개 · 판단 기록 '+(p.reviewed??'–')+' / '+(p.total??'–')+' · 업로드 표시 '+(p.uploaded??'–')+'</strong><p><a href="#reconcile-section">'+next+' →</a></p>'+
+ list(pending.slice(0,3))+(pending.length>3?'<details><summary>추가 확인 '+(pending.length-3)+'건</summary>'+list(pending.slice(3))+'</details>':'')+
+ '<details><summary>일치 후보와 분리 항목 '+rest.length+'건 보기</summary>'+list(rest)+'</details><small>날짜·통화·금액 기준 후보입니다. 청구와 제출은 별도 확인이 필요합니다. 삼성 해외 결제분이 빠졌다면 해외 내역을 추가하세요.</small>';
 }

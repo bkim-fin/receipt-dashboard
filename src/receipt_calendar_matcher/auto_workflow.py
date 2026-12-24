@@ -15,6 +15,7 @@ import time
 
 from .card_compare import CardTransaction, _merchant_agrees, _class_for_merchant
 from .collection import atomic_json
+from .settlement_guide import guide
 from .dashboard import Conflict, hash_json, validate_month, valid_date, filename_date
 
 LABELS={'complete':'자동 작성 완료','review':'내가 확인할 것','missing':'자료 부족'}
@@ -41,6 +42,7 @@ class AutoWorkflow:
         assets=review.inventory();items=[];rows=report['rows'];candidates={}
         for card in rows:
             for sha in card['candidates']:candidates.setdefault(sha,[]).append(card)
+        evidence={}
         for asset in assets:
             sha=asset['sha256'];rid='receipt:'+sha
             owner,baseline,_=review.effective(sha,asset['months'],states)
@@ -106,6 +108,7 @@ class AutoWorkflow:
             item={'id':rid,'kind':'receipt','name':asset['original_name'],'bucket':bucket,'reason':reason,
                 'fields':values,'sources':sources,'card_id':card['id'] if card else None,'saved_card_fields':card_saved,
                 'candidate_cards':[r['id'] for r in related],'owner_month':owner,'missing_fields':missing}
+            evidence[rid]=parsed
             protected=set(baseline)|set(overrides)|set(card_saved)
             self.dashboard.dext_learning.apply(month,item,protected)
             items.append(item)
@@ -123,7 +126,7 @@ class AutoWorkflow:
             self.dashboard.dext_learning.apply(month,item,set(saved))
             items.append(item)
         counts={key:sum(i['bucket']==key for i in items) for key in LABELS}
-        return {'version':1,'month':month,'at':now(),'fingerprint':report['fingerprint'],'rules_revision':self.dashboard.dext_learning.revision(),'items':items,'counts':counts,
+        return {'version':1,'month':month,'at':now(),'fingerprint':report['fingerprint'],'rules_revision':self.dashboard.dext_learning.revision(),'items':items,'counts':counts,'guide':guide(items,rows,evidence),
                 'total':len(items),'basis':'영수증 파일과 후보 연결이 없는 카드 거래를 각각 1항목으로 집계. 자동 작성 완료는 기본값 작성이며 청구 승인·Dext 업로드 완료가 아닙니다.'}
 
     def run_once(self,force=False):
