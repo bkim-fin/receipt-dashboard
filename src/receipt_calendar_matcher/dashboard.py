@@ -435,6 +435,14 @@ def make_server(dashboard, port):
                 if url.path == "/api/invoice":
                     query=parse_qs(url.query)
                     return self.json(dashboard.invoice.status(query.get('month',[''])[0],query.get('service_month',[None])[0],query.get('kind',['reimbursement'])[0]))
+                if url.path in ("/api/preflight","/api/preflight.xlsx"):
+                    from .preflight import check_month, export_check
+                    month=validate_month(parse_qs(url.query).get('month',[''])[0])
+                    result=check_month(dashboard,month)
+                    if url.path.endswith('.xlsx'):
+                        return self.send(export_check(result),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',extra={'Content-Disposition':f'attachment; filename="preflight-{month}.xlsx"'})
+                    result.pop('ready',None)
+                    return self.json(result)
                 if url.path == "/api/auto-drafts.csv":
                     month=validate_month(parse_qs(url.query).get('month',[''])[0])
                     return self.send(dashboard.auto.csv(month),'text/csv; charset=utf-8',extra={'Content-Disposition':f'attachment; filename="receipt-draft-{month}.csv"'})

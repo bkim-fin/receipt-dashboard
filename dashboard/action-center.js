@@ -26,7 +26,7 @@ function actionModel(d){
 if(typeof module!=='undefined')module.exports={actionModel};
 if(typeof document!=='undefined'){
  const main=document.querySelector('main');
- const panel=document.createElement('section');panel.className='panel action-center';panel.id='action-center';panel.innerHTML='<div class="eyebrow">YOUR NEXT ACTION</div><h2>지금 내가 할 일</h2><p>네 번의 확인으로 정산을 마칩니다. 자동 처리 내역은 아래에 접어두었습니다.</p><div id="action-cards" class="action-cards"></div><div id="settlement-guide" style="overflow-wrap:anywhere"></div><div id="action-next" aria-live="polite"></div>';
+ const panel=document.createElement('section');panel.className='panel action-center';panel.id='action-center';panel.innerHTML='<div class="eyebrow">YOUR NEXT ACTION</div><h2>지금 내가 할 일</h2><p>네 번의 확인으로 정산을 마칩니다. 자동 처리 내역은 아래에 접어두었습니다.</p><div id="action-cards" class="action-cards"></div><div id="preflight" aria-live="polite"></div><div id="settlement-guide" style="overflow-wrap:anywhere"></div><div id="action-next" aria-live="polite"></div>';
  document.querySelector('.heading').after(panel);
  const selectors=[['.review-banner','#metrics','#mobile-inbox','#collection','#photos','#attention','#missing-section'],['#auto-items-section','#reconcile-section','#dext-learning-section'],['#invoice-section','#settlement-sent-form','#settlement-sent-status'],['#settlement-section']];
  const titles=['자료 보완','예외 판단','정산 확정','보관 승인'];
@@ -45,6 +45,26 @@ if(typeof document!=='undefined'){
  }
  function reveal(target){let n=target;while(n){if(n.tagName==='DETAILS')n.open=true;n=n.parentElement;}target.scrollIntoView({behavior:'smooth',block:'start'});}
  document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a)return;const target=document.getElementById(a.getAttribute('href').slice(1));if(!target)return;e.preventDefault();if(a.dataset.actionFilter){$('auto-filter').value=a.dataset.actionFilter;renderAutoRows();}reveal(target);});
+let checkVersion=0;
+async function renderPreflight(){
+ const month=data.month,version=++checkVersion,box=$('preflight');
+ box.textContent='일정·카드·영수증·엑셀 대조 중…';
+ try{
+  const report=await api('/api/preflight?month='+month);
+  if(version!==checkVersion||month!==data.month)return;
+  const rows=report.rows.filter(r=>r[5].startsWith('확인')||r[5]==='일정일 미연결');
+  rows.sort((a,b)=>Number(b[5].startsWith('확인'))-Number(a[5].startsWith('확인')));
+  const gaps=(report.agenda||[]).filter(r=>!r[3]&&!r[4]&&!/포커스 시간|weekly call|broker report call|ringle lesson/i.test(r[2]));
+  const line=r=>'<li>'+esc(r[0]+' '+r[1]+' · '+r[2]+' · '+r[3].toLocaleString()+' '+r[4]+' · '+r[5])+'</li>';
+  box.innerHTML='<h3>엑셀 최종 검토 전 대조</h3><p>'+esc(report.through||month)+' 기준 · 일정 '+(report.agenda||[]).length+'개 · 카드 '+report.rows.length+'건 · 제출 '+report.count+'행 · 파일 '+report.files+'개</p>'+
+   report.warnings.map(w=>'<p class="warn">'+esc(w)+'</p>').join('')+
+   '<ul>'+rows.filter(r=>r[5].startsWith('확인')).map(line).join('')+'</ul>'+
+   '<details><summary>같은 날 일정이 있는 미연결 거래 '+rows.filter(r=>r[5]==='일정일 미연결').length+'건</summary><p>업무 관련성은 별도 판단이 필요합니다.</p><ul>'+rows.filter(r=>r[5]==='일정일 미연결').map(line).join('')+'</ul></details>'+
+   '<details><summary>제출 내역이 없는 날의 일정 보기</summary><p>지출이 없는 일정도 포함됩니다.</p><ul>'+gaps.map(r=>'<li>'+esc(r.slice(0,3).join(' '))+'</li>').join('')+'</ul></details>'+
+   '<a class="text-button" href="/api/preflight.xlsx?month='+encodeURIComponent(month)+'">다시 대조하고 검토 엑셀 받기</a>';
+ }catch(e){if(version===checkVersion)box.textContent='사전 대조 실패 · '+e.message;}
+}
+window.addEventListener('receipt-month-rendered',renderPreflight);
  window.addEventListener('receipt-month-rendered',renderActions);
  window.addEventListener('receipt-closeout-rendered',renderActions);
  function renderMobileInbox(s){if(!s)return;$('mobile-inbox-status').textContent=`수집함 ${s.files}개 · 보존본 검증 ${s.collected}개 · 수집 대기 ${s.pending}개 · 확인 필요 ${s.changed+s.errors.length}개`;$('mobile-inbox-path').textContent=s.path;$('mobile-inbox-note').textContent=s.connection+' / '+s.month_basis;$('mobile-inbox-errors').textContent=s.errors.join(' · ');}
